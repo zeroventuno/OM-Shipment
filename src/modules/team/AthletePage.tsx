@@ -13,8 +13,8 @@ import { formatMoney } from "@/modules/requests/api";
 import { Tile } from "@/modules/agents/AgentNumbers";
 import { yearChoices } from "@/modules/agents/api";
 import {
-  TEAM_KEY, athleteKey, deleteAthlete, deleteCost, deleteRace, deleteSocial, getAthlete, laborTotal, listCosts, listRaces, listSocial,
-  RACE_COSTS, decideRace, omccLink, raceDone, raceStatus, setAthleteToken, socialRows, socialSummary, summarize,
+  TEAM_KEY, athleteKey, deleteAthlete, deleteCost, deleteRace, deleteSocial, getAthlete, laborTotal, listAthleteRaces, listCosts, listSocial,
+  RACE_COSTS, byYear, decideRace, omccLink, raceDone, raceStatus, setAthleteToken, socialRows, socialSummary, summarize,
   type Athlete, type Race, type SocialReading, type TeamCost,
 } from "./api";
 import { AthleteDialog, CostDialog, RaceDialog, SELECT, SocialDialog } from "./dialogs";
@@ -35,7 +35,9 @@ export default function AthletePage() {
   const [cost, setCost] = useState<TeamCost | undefined>();
   const athlete = useQuery({ queryKey: [...athleteKey(id)], queryFn: () => getAthlete(id) });
   const costs = useQuery({ queryKey: [...TEAM_KEY, "costs", year, id], queryFn: () => listCosts(year, id) });
-  const races = useQuery({ queryKey: [...TEAM_KEY, "races", year, id], queryFn: () => listRaces(year, id) });
+  // o calendário mostra todos os anos (com separador); os números, só o ano escolhido
+  const races = useQuery({ queryKey: [...TEAM_KEY, "races", "all", id], queryFn: () => listAthleteRaces(id) });
+  const yearRaces = (races.data ?? []).filter((r) => r.race_date.startsWith(String(year)));
   const social = useQuery({ queryKey: [...TEAM_KEY, "social", year, id], queryFn: () => listSocial(year, id) });
   const [raceOpen, setRaceOpen] = useState(false);
   const [race, setRace] = useState<Race | undefined>();
@@ -57,7 +59,7 @@ export default function AthletePage() {
   if (athlete.isLoading) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin" /></div>;
   if (athlete.error || !athlete.data) return <p className="py-16 text-center text-destructive">{(athlete.error as Error)?.message}</p>;
   const a = athlete.data;
-  const s = summarize([a], costs.data ?? [], races.data ?? [])[0];
+  const s = summarize([a], costs.data ?? [], yearRaces)[0];
   const soc = socialSummary(social.data ?? [], year);
   const rows = socialRows(social.data ?? [], year).reverse();
   const openCost = (c?: TeamCost) => { setCost(c); setCostOpen(true); };
@@ -105,8 +107,17 @@ export default function AthletePage() {
         {races.isLoading ? <Loader2 className="h-5 w-5 animate-spin" />
           : !races.data?.length ? <Empty>{t("tm.noRaces")}</Empty>
           : (
+            <div className="flex flex-col gap-5">
+            {byYear(races.data, (r) => r.race_date).map((g) => {
+              const ys = summarize([a], [], g.items)[0];
+              return (
+            <div key={g.year} className="flex flex-col gap-2">
+              <div className="flex items-baseline gap-3 border-b-2 border-foreground pb-1.5">
+                <span className="text-2xl font-bold tabular-nums">{g.year}</span>
+                <span className="text-xs text-muted-foreground">{[t("tm.yearRaces", { count: ys.races }), `${t("tm.kpi.podiums")} ${ys.podiums}`, t("tm.kpi.wins", { count: ys.wins }), ys.raceCost ? formatMoney(ys.raceCost, lang) : null].filter(Boolean).join(" · ")}</span>
+              </div>
             <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
-              {races.data.map((r) => (
+              {g.items.map((r) => (
                 <li key={r.id} className={cn("flex items-start gap-3 p-4 text-sm", raceStatus(r) === "rejected" && "text-muted-foreground", raceStatus(r) === "requested" && "bg-secondary/40")}>
                   <span className="hidden w-14 shrink-0 pt-0.5 text-xs font-semibold uppercase text-muted-foreground sm:block">{shortDate(r.race_date, lang)}</span>
                   <div className="min-w-0 flex-1">
@@ -124,12 +135,16 @@ export default function AthletePage() {
                         <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, status: "rejected" })}><X className="mr-1 h-3.5 w-3.5" />{t("tm.reject")}</Button>
                       </div>
                     )}
-                    <span className="font-semibold tabular-nums sm:pt-1">{formatMoney(r.total, lang)}</span>
+                    <span className={cn("tabular-nums sm:pt-1", r.total ? "font-semibold" : "text-muted-foreground")}>{r.total ? formatMoney(r.total, lang) : "—"}</span>
                     {canEdit && <RowActions onEdit={() => openRace(r)} onDelete={() => window.confirm(t("tm.confirmDeleteRace")) && removeRace.mutate(r.id)} />}
                   </div>
                 </li>
               ))}
             </ul>
+            </div>
+              );
+            })}
+            </div>
           )}
       </section>
 

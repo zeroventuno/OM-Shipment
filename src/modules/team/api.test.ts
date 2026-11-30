@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ requireSupabase: () => { throw new Error("no db"); } }));
-import { athletesForClient, laborTotal, partsTotal, socialRows, socialSummary, summarize, type Athlete, type Race, type SocialReading, type TeamCost } from "./api";
+import { athletesForClient, byYear, laborTotal, partsTotal, socialRows, socialSummary, summarize, type Athlete, type Race, type SocialReading, type TeamCost } from "./api";
 
 const ath = (id: string, name: string, extra: Partial<Athlete> = {}): Athlete => ({
   id, name, customer_id: null, discipline: null, active: true, joined_on: null, notes: null, social_profile: null, created_at: "", ...extra,
@@ -54,5 +54,9 @@ describe("team: contas", () => {
     expect(socialSummary(list, 2027)).toEqual({ followers: 1090, growth: 90, posts: null, lastPost: null });
     expect(socialRows(list, 2027).map((r) => [r.taken_on, r.dFollowers, r.dPosts])).toEqual([["2027-01-01", 100, 10], ["2027-02-01", -10, null]]);
     expect(socialSummary([rd("2027-01-01", 500, 10)], 2027)).toEqual({ followers: 500, growth: null, posts: null, lastPost: null });
+  });
+  it("agrupa as provas por ano, o mais recente primeiro", () => {
+    const g = byYear([{ d: "2025-03-01" }, { d: "2026-05-02" }, { d: "2026-01-10" }], (x) => x.d);
+    expect(g.map((x) => [x.year, x.items.map((i) => i.d)])).toEqual([[2026, ["2026-01-10", "2026-05-02"]], [2025, ["2025-03-01"]]]);
   });
 });

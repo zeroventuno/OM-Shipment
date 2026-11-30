@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/modules/customers/fields";
 import { cn } from "@/lib/utils";
-import { omccFormCancel, omccFormData, omccFormResult, omccFormSubmit, type FormRace } from "./api";
+import { byYear, omccFormCancel, omccFormData, omccFormResult, omccFormSubmit, type FormRace } from "./api";
 
 /*
  * Link pessoal do atleta OM.CC (/omcc/<token>), sem login: o calendário de
@@ -128,7 +128,10 @@ export default function OmccFormPage() {
             <h2 className="text-xs font-bold uppercase tracking-[0.12em]">{t("tm.f.past")}</h2>
             <p className="-mt-1 text-xs text-muted-foreground">{t("tm.f.pastHint")}</p>
             <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
-              {past.map((r) => <PastRace key={r.id} race={r} token={token} fmt={fmt} onSaved={refresh} />)}
+              {byYear(past, (r) => r.race_date).flatMap((g) => [
+                <li key={`y${g.year}`} className="bg-secondary/60 px-4 py-1.5 text-xs font-bold tabular-nums tracking-[0.12em]">{g.year}</li>,
+                ...[...g.items].reverse().map((r) => <PastRace key={r.id} race={r} token={token} fmt={fmt} onSaved={refresh} />),
+              ])}
             </ul>
           </section>
         )}

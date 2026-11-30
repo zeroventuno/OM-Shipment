@@ -140,6 +140,24 @@ export async function listRaces(year: number, athleteId?: string): Promise<Race[
   return ((data ?? []) as Race[]).map(normRace);
 }
 
+/** Todas as provas de um atleta, de todos os anos. */
+export async function listAthleteRaces(athleteId: string): Promise<Race[]> {
+  const { data, error } = await db().from("team_races").select("*").eq("athlete_id", athleteId).order("race_date");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Race[]).map(normRace);
+}
+
+/** Agrupa por ano (o mais recente primeiro), cada ano na ordem do calendário. */
+export function byYear<T>(items: T[], date: (x: T) => string): { year: number; items: T[] }[] {
+  const map = new Map<number, T[]>();
+  for (const x of items) {
+    const y = Number(date(x).slice(0, 4));
+    map.set(y, [...(map.get(y) ?? []), x]);
+  }
+  return [...map.entries()].sort((a, b) => b[0] - a[0])
+    .map(([year, list]) => ({ year, items: [...list].sort((a, b) => date(a).localeCompare(date(b))) }));
+}
+
 export async function saveRace(input: RaceInput, id?: string): Promise<void> {
   const { error } = id ? await db().from("team_races").update(input).eq("id", id) : await db().from("team_races").insert(input);
   if (error) throw new Error(error.message);
