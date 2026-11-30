@@ -38,6 +38,8 @@ const FeriePage = lazy(() => import('@/modules/ferie/FeriePage'))
 const EntriesPage = lazy(() => import('@/modules/entries/EntriesPage'))
 const AgentsPage = lazy(() => import('@/modules/agents/AgentsPage'))
 const RatesPage = lazy(() => import('@/modules/rates/RatesPage'))
+const TeamPage = lazy(() => import('@/modules/team/TeamPage'))
+const AthletePage = lazy(() => import('@/modules/team/AthletePage'))
 const EntryCheckPage = lazy(() => import('@/modules/entries/EntryCheckPage'))
 const EntryPrintPage = lazy(() => import('@/modules/entries/EntryPrintPage'))
 const FerieFormPage = lazy(() => import('@/modules/ferie/FerieFormPage'))
@@ -107,6 +109,8 @@ export default function App() {
                 <Route path="customers/:id" element={page(<CustomerDetailPage />)} />
                 <Route path="contacts" element={page(<ContactsPage />)} />
                 <Route path="agents" element={page(<ReportGate><AgentsPage /></ReportGate>)} />
+                <Route path="team" element={page(<TeamPage />)} />
+                <Route path="team/:id" element={page(<AthletePage />)} />
                 <Route path="entries" element={page(<EntriesPage />)} />
                 <Route path="entries/:id" element={page(<EntryCheckPage />)} />
                 <Route path="ferie" element={page(<FeriePage />)} />

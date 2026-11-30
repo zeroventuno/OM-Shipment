@@ -10,6 +10,7 @@ import { useDateLocale } from "@/i18n/dateLocale";
 import { TICKET_PHASES, type Ticket, type InsertTicket } from "../schema";
 import { PHASE_LABELS, APPROVAL_LABELS } from "../labels";
 import { BackLink, DetailCard, FactList, StageStepper } from "../common/Detail";
+import { TicketTeamCard } from "../team/TicketTeamCard";
 import TicketHistory from "./TicketHistory";
 import TicketModal from "./TicketModal";
 import { getTicket, updateTicket, deleteTicket, ticketAge, ticketsQuery, TICKETS_QUERY_KEY } from "./api";
@@ -163,6 +164,7 @@ export default function TicketDetailPage() {
               </Link>
             )}
           </DetailCard>
+          <TicketTeamCard ticketId={ticket.id} clientName={ticket.clientName} />
           <button
             type="button"
             onClick={() => window.confirm(t("Delete this ticket?")) && deleteMutation.mutate()}

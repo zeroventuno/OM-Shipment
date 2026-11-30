@@ -5,7 +5,7 @@ import type { MyAccess } from "./api";
  * O que não está desligado fica ligado. Ferie tem níveis à parte.
  */
 
-export const AREA_KEYS = ["spedizioni", "assistenza", "garanzie", "richieste", "clienti", "referenti", "report"] as const;
+export const AREA_KEYS = ["spedizioni", "assistenza", "garanzie", "richieste", "clienti", "referenti", "report", "team"] as const;
 export type AreaKey = (typeof AREA_KEYS)[number];
 
 /** Começo do endereço de cada área. */
@@ -17,7 +17,11 @@ export const AREA_PATHS: Record<AreaKey, string> = {
   clienti: "/customers",
   referenti: "/contacts",
   report: "/report",
+  team: "/team",
 };
+
+/** Áreas que ficam em Strumenti, não no menu: não servem de página inicial. */
+const TOOL_AREAS: AreaKey[] = ["report", "team"];
 
 export const isAreaOn = (access: Pick<MyAccess, "areas"> | undefined, key: AreaKey) => access?.areas?.[key] !== false;
 
@@ -28,7 +32,7 @@ export function areaForPath(pathname: string): AreaKey | null {
 
 /** Primeira página que o login pode abrir (para o início e para redirecionar). */
 export function firstAllowedPath(access: MyAccess | undefined): string {
-  const key = AREA_KEYS.find((k) => k !== "report" && isAreaOn(access, k));
+  const key = AREA_KEYS.find((k) => !TOOL_AREAS.includes(k) && isAreaOn(access, k));
   if (key) return AREA_PATHS[key];
   if (access && access.ferie !== "none") return "/ferie";
   return "/no-access";
