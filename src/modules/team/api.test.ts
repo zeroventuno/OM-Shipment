@@ -43,6 +43,8 @@ describe("team: contas", () => {
       race({ position: 1, total: 100 }), race({ position: 3, total: 40 }), race({ dnf: true, position: 2, total: 10 }), race({ total: 25 }),
     ]);
     expect([s.races, s.wins, s.podiums, s.raceCost, s.workshop, s.total]).toEqual([3, 1, 2, 175, 50, 225]);
+    const [p] = summarize([ath("a", "Anna")], [], [race({ position: 1, total: 100, status: "requested" }), race({ total: 30, status: "rejected" }), race({ total: 20, status: "approved" })]);
+    expect([p.races, p.wins, p.raceCost]).toEqual([0, 0, 20]);
   });
   it("social: crescimento no ano a partir da última leitura do ano anterior", () => {
     const rd = (taken_on: string, followers: number, posts: number | null): SocialReading => ({

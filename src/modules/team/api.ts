@@ -16,7 +16,7 @@ export interface Part { name: string; qty: number; unit_cost: number }
 
 export interface Athlete {
   id: string; name: string; customer_id: string | null; discipline: string | null; active: boolean;
-  joined_on: string | null; notes: string | null; social_profile: string | null; created_at: string;
+  joined_on: string | null; notes: string | null; social_profile: string | null; link_token?: string | null; created_at: string;
   customer?: { id: string; name: string } | null;
 }
 export interface TeamCost {
@@ -122,8 +122,12 @@ export interface Race extends Record<RaceCostKey, number> {
   id: string; athlete_id: string; race_date: string; name: string; location: string | null; category: string | null;
   position: number | null; participants: number | null; dnf: boolean; other_note: string | null; total: number;
   notes: string | null; created_at: string;
+  /** requested = proposta pelo atleta no link pessoal, à espera do responsável. */
+  status?: RaceStatus; requested_at?: string | null;
 }
-export type RaceInput = Omit<Race, "id" | "total" | "created_at">;
+export type RaceStatus = "requested" | "approved" | "rejected";
+export type RaceInput = Omit<Race, "id" | "total" | "created_at" | "status" | "requested_at">;
+export const raceStatus = (r: Pick<Race, "status">): RaceStatus => r.status ?? "approved";
 
 const normRace = (r: Race): Race => ({ ...r, ...Object.fromEntries(RACE_COSTS.map((k) => [k, num(r[k])])), total: num(r.total) } as Race);
 
@@ -139,6 +143,19 @@ export async function listRaces(year: number, athleteId?: string): Promise<Race[
 export async function saveRace(input: RaceInput, id?: string): Promise<void> {
   const { error } = id ? await db().from("team_races").update(input).eq("id", id) : await db().from("team_races").insert(input);
   if (error) throw new Error(error.message);
+}
+
+/** O responsável aprova ou recusa uma prova proposta pelo atleta. */
+export async function decideRace(id: string, status: "approved" | "rejected") {
+  const { error } = await db().from("team_races").update({ status, decided_at: new Date().toISOString() }).eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+/** Provas propostas pelos atletas que esperam decisão (todos os anos). */
+export async function listRequestedRaces(): Promise<(Race & { athlete: { id: string; name: string } | null })[]> {
+  const { data, error } = await db().from("team_races").select("*, athlete:team_athletes(id, name)").eq("status", "requested").order("race_date");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as (Race & { athlete: { id: string; name: string } | null })[]).map((r) => ({ ...normRace(r), athlete: r.athlete }));
 }
 
 export async function deleteRace(id: string) {
@@ -233,7 +250,7 @@ export function summarize(athletes: Athlete[], costs: TeamCost[], races: Race[] 
   }
   for (const r of races) {
     const s = by.get(r.athlete_id);
-    if (!s) continue;
+    if (!s || raceStatus(r) !== "approved") continue;
     if (raceDone(r)) s.races += 1;
     if (!r.dnf && r.position === 1) s.wins += 1;
     if (!r.dnf && r.position != null && r.position <= 3) s.podiums += 1;
@@ -247,3 +264,30 @@ export function summarize(athletes: Athlete[], costs: TeamCost[], races: Race[] 
     .sort((a, b) => b.total - a.total || a.athlete.name.localeCompare(b.athlete.name));
 }
 const round2 = (x: number) => Math.round(x * 100) / 100;
+
+/* ------------------------------------------------------------ link pessoal */
+
+export const omccLink = (token: string) => `${window.location.origin}/omcc/${token}`;
+
+export async function setAthleteToken(id: string, link_token: string | null) {
+  const { error } = await db().from("team_athletes").update({ link_token }).eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+export interface FormRace {
+  id: string; race_date: string; name: string; location: string | null; category: string | null; status: RaceStatus;
+  position: number | null; participants: number | null; dnf: boolean; entry_cost: number; notes: string | null;
+}
+export interface FormData { athlete: { name: string; discipline: string | null }; races: FormRace[] }
+
+async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await db().rpc(fn, args);
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  return data as T;
+}
+export const omccFormData = (token: string) => rpc<FormData>("omcc_form_data", { token });
+export const omccFormSubmit = (token: string, race: { race_date: string; name: string; location: string; category: string; entry_cost: number; notes: string }) =>
+  rpc<{ id: string }>("omcc_form_submit", { token, race });
+export const omccFormCancel = (token: string, id: string) => rpc("omcc_form_cancel", { token, race_id: id });
+export const omccFormResult = (token: string, id: string, r: { position: number | null; participants: number | null; dnf: boolean }) =>
+  rpc("omcc_form_result", { token, race_id: id, p_position: r.position, p_participants: r.participants, p_dnf: r.dnf });

@@ -13,6 +13,7 @@ import { nfcCanAdminQuery } from '@/modules/nfc/api';
 import { FERIE_KEY, listLeaves } from '@/modules/ferie/api';
 import { myAccessQuery } from '@/modules/access/api';
 import { canSeeTeam, isAreaOn, type AreaKey } from '@/modules/access/areas';
+import { TEAM_KEY, listRequestedRaces } from '@/modules/team/api';
 import { useState } from 'react';
 import { LinksDialog } from './LinksDialog';
 import { LegendDialog } from './LegendDialog';
@@ -82,7 +83,11 @@ export function useStaleCounts() {
     const pendingPickups = (pickups.data ?? []).filter((r) => r.status === 'new').length;
     // Pedidos de férias esperando resposta.
     const leaves = useQuery({ queryKey: [...FERIE_KEY, 'leaves'], queryFn: listLeaves, enabled: !!session, refetchInterval: 120_000 });
+    // OM.CC: provas propostas pelos atletas no link pessoal.
+    const { data: access } = useQuery({ ...myAccessQuery, enabled: !!session });
+    const raceRequests = useQuery({ queryKey: [...TEAM_KEY, 'requested'], queryFn: listRequestedRaces, enabled: !!session && canSeeTeam(access), refetchInterval: 120_000 });
     return {
+        '/team': raceRequests.data?.length ?? 0,
         '/ferie': (leaves.data ?? []).filter((l) => l.status === 'pending').length,
         '/assistance': (tickets.data ?? []).filter((t) => ticketAge(t).stale).length,
         '/warranties': (warranties.data ?? []).filter((w) => warrantyAge(w).stale).length,
@@ -170,7 +175,7 @@ export function Sidebar({ open = false, onClose = () => { } }: SidebarProps) {
                                                 'min-w-6 h-5 px-2 rounded-full text-[11px] font-bold flex items-center justify-center',
                                                 area.to === '/shipments' || area.to === '/service-requests' ? (inArea ? 'bg-primary text-primary-foreground' : 'bg-white text-primary') : 'bg-destructive text-destructive-foreground'
                                             )}
-                                            title={area.to === '/shipments' ? t('{{count}} shipment requests waiting', { count }) : area.to === '/service-requests' ? t('svc.waiting', { count }) : area.to === '/ferie' ? t('fe.waiting', { count }) : t('{{count}} stalled for more than 30 days', { count })}
+                                            title={area.to === '/shipments' ? t('{{count}} shipment requests waiting', { count }) : area.to === '/service-requests' ? t('svc.waiting', { count }) : area.to === '/ferie' ? t('fe.waiting', { count }) : area.to === '/team' ? t('tm.waiting', { count }) : t('{{count}} stalled for more than 30 days', { count })}
                                         >
                                             {count}
                                         </span>

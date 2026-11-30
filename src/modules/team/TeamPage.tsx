@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Loader2, Plus } from "lucide-react";
+import { Check, Loader2, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/modules/common/PageHeader";
 import { formatMoney } from "@/modules/requests/api";
 import { Tile } from "@/modules/agents/AgentNumbers";
 import { yearChoices } from "@/modules/agents/api";
-import { TEAM_KEY, listAthletes, listCosts, listRaces, listSocial, socialSummary, summarize } from "./api";
+import { TEAM_KEY, decideRace, listAthletes, listCosts, listRaces, listRequestedRaces, listSocial, socialSummary, summarize } from "./api";
 import { AthleteDialog, SELECT } from "./dialogs";
 import { useTeamLevel } from "./useTeamLevel";
 
@@ -34,6 +34,12 @@ export default function TeamPage() {
   const costs = useQuery({ queryKey: [...TEAM_KEY, "costs", year], queryFn: () => listCosts(year) });
 
   const races = useQuery({ queryKey: [...TEAM_KEY, "races", year], queryFn: () => listRaces(year) });
+  const requested = useQuery({ queryKey: [...TEAM_KEY, "requested"], queryFn: listRequestedRaces });
+  const qc = useQueryClient();
+  const decide = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: "approved" | "rejected" }) => decideRace(id, status),
+    onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }),
+  });
   const social = useQuery({ queryKey: [...TEAM_KEY, "social", year], queryFn: () => listSocial(year) });
 
   const rows = summarize(athletes.data ?? [], costs.data ?? [], races.data ?? []);
@@ -56,6 +62,31 @@ export default function TeamPage() {
             {canEdit && <Button onClick={() => setAdding(true)}><Plus className="mr-2 h-4 w-4" />{t("tm.newAthlete")}</Button>}
           </div>
         } />
+
+      {!!requested.data?.length && (
+        <section className="flex flex-col gap-3 rounded-lg border border-foreground bg-card p-4">
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-[0.12em]">{t("tm.requests")} · {requested.data.length}</h2>
+            <p className="text-xs text-muted-foreground">{t("tm.requestsHint")}</p>
+          </div>
+          <ul className="flex flex-col divide-y divide-border">
+            {requested.data.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <p className="font-semibold">{r.name}{r.athlete && <> · <Link to={`/team/${r.athlete.id}`} className="underline underline-offset-4">{r.athlete.name}</Link></>}</p>
+                  <p className="text-xs text-muted-foreground">{[shortDate(r.race_date, lang) + " " + r.race_date.slice(0, 4), r.location, r.category, r.entry_cost ? `${t("tm.rc.entry_cost")} ${formatMoney(r.entry_cost, lang)}` : null, r.notes].filter(Boolean).join(" · ")}</p>
+                </div>
+                {canEdit && (
+                  <div className="flex gap-1">
+                    <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, status: "approved" })}><Check className="mr-1 h-3.5 w-3.5" />{t("tm.approve")}</Button>
+                    <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, status: "rejected" })}><X className="mr-1 h-3.5 w-3.5" />{t("tm.reject")}</Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {loading ? <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin" /></div>
         : error ? <p className="py-16 text-center text-destructive">{(error as Error).message}</p>

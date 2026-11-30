@@ -40,6 +40,7 @@ const AgentsPage = lazy(() => import('@/modules/agents/AgentsPage'))
 const RatesPage = lazy(() => import('@/modules/rates/RatesPage'))
 const TeamPage = lazy(() => import('@/modules/team/TeamPage'))
 const AthletePage = lazy(() => import('@/modules/team/AthletePage'))
+const OmccFormPage = lazy(() => import('@/modules/team/OmccFormPage'))
 const EntryCheckPage = lazy(() => import('@/modules/entries/EntryCheckPage'))
 const EntryPrintPage = lazy(() => import('@/modules/entries/EntryPrintPage'))
 const FerieFormPage = lazy(() => import('@/modules/ferie/FerieFormPage'))
@@ -69,6 +70,7 @@ export default function App() {
             <Route path="/assistenza/:token" element={page(<ServiceFormPage />)} />
             <Route path="/ritiro/:token" element={page(<PickupFormPage />)} />
             <Route path="/ferie/:token" element={page(<FerieFormPage />)} />
+            <Route path="/omcc/:token" element={page(<OmccFormPage />)} />
             {/* /t/<code> é a página leve tag.html (vercel.json); estas são as do atleta */}
             <Route path="/t/:code/registra" element={page(<NfcProfilePage key="claim" />)} />
             <Route path="/nfc/profilo" element={page(<NfcProfilePage key="edit" />)} />

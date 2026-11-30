@@ -2,7 +2,10 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ExternalLink, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, ExternalLink, Loader2, MessageCircle, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { newLinkToken } from "@/modules/ferie/logic";
+import { waShareUrl } from "@/modules/ferie/whatsapp";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { BackLink } from "@/modules/common/Detail";
@@ -11,7 +14,8 @@ import { Tile } from "@/modules/agents/AgentNumbers";
 import { yearChoices } from "@/modules/agents/api";
 import {
   TEAM_KEY, athleteKey, deleteAthlete, deleteCost, deleteRace, deleteSocial, getAthlete, laborTotal, listCosts, listRaces, listSocial,
-  RACE_COSTS, raceDone, socialRows, socialSummary, summarize, type Race, type SocialReading, type TeamCost,
+  RACE_COSTS, decideRace, omccLink, raceDone, raceStatus, setAthleteToken, socialRows, socialSummary, summarize,
+  type Athlete, type Race, type SocialReading, type TeamCost,
 } from "./api";
 import { AthleteDialog, CostDialog, RaceDialog, SELECT, SocialDialog } from "./dialogs";
 import { useTeamLevel } from "./useTeamLevel";
@@ -43,6 +47,10 @@ export default function AthletePage() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: TEAM_KEY }); navigate("/team"); },
   });
   const removeCost = useMutation({ mutationFn: deleteCost, onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }) });
+  const decide = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: "approved" | "rejected" }) => decideRace(id, status),
+    onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }),
+  });
   const removeRace = useMutation({ mutationFn: deleteRace, onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }) });
   const removeReading = useMutation({ mutationFn: deleteSocial, onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }) });
 
@@ -81,6 +89,8 @@ export default function AthletePage() {
         </div>
       </header>
 
+      {canEdit && <LinkCard athlete={a} />}
+
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tile label={t("tm.kpi.total")} value={formatMoney(s.total, lang)}
           hint={`${t("tm.workshop")} ${formatMoney(s.workshop, lang)} · ${t("tm.col.races")} ${formatMoney(s.raceCost, lang)}`} />
@@ -97,7 +107,7 @@ export default function AthletePage() {
           : (
             <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
               {races.data.map((r) => (
-                <li key={r.id} className="flex items-start gap-3 p-4 text-sm">
+                <li key={r.id} className={cn("flex items-start gap-3 p-4 text-sm", raceStatus(r) === "rejected" && "text-muted-foreground", raceStatus(r) === "requested" && "bg-secondary/40")}>
                   <span className="hidden w-14 shrink-0 pt-0.5 text-xs font-semibold uppercase text-muted-foreground sm:block">{shortDate(r.race_date, lang)}</span>
                   <div className="min-w-0 flex-1">
                     {canEdit ? <button type="button" onClick={() => openRace(r)} className="text-left font-semibold hover:underline">{r.name}</button> : <p className="font-semibold">{r.name}</p>}
@@ -107,7 +117,13 @@ export default function AthletePage() {
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-start sm:gap-3">
-                    <ResultBadge race={r} />
+                    {raceStatus(r) === "approved" ? <ResultBadge race={r} /> : <StatusChip race={r} />}
+                    {canEdit && raceStatus(r) === "requested" && (
+                      <div className="flex gap-1">
+                        <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, status: "approved" })}><Check className="mr-1 h-3.5 w-3.5" />{t("tm.approve")}</Button>
+                        <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, status: "rejected" })}><X className="mr-1 h-3.5 w-3.5" />{t("tm.reject")}</Button>
+                      </div>
+                    )}
                     <span className="font-semibold tabular-nums sm:pt-1">{formatMoney(r.total, lang)}</span>
                     {canEdit && <RowActions onEdit={() => openRace(r)} onDelete={() => window.confirm(t("tm.confirmDeleteRace")) && removeRace.mutate(r.id)} />}
                   </div>
@@ -208,6 +224,51 @@ const daysBetween = (from: string, to: string) => Math.max(0, Math.round((Date.p
 
 function RACE_PARTS(r: Race, t: (k: string) => string, lang: string) {
   return RACE_COSTS.filter((k) => r[k]).map((k) => `${t(`tm.rc.${k}`).split(" (")[0]} ${formatMoney(r[k], lang)}`).join(", ");
+}
+
+function StatusChip({ race }: { race: Race }) {
+  const { t } = useTranslation();
+  const st = raceStatus(race);
+  return <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase", st === "requested" ? "border border-foreground" : "bg-secondary")}>{t(`tm.st.${st}`)}</span>;
+}
+
+/** Link pessoal do atleta: criar, copiar, mandar pelo WhatsApp, trocar. */
+function LinkCard({ athlete }: { athlete: Athlete }) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: (token: string) => setAthleteToken(athlete.id, token),
+    onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }),
+    onError: (e: Error) => toast({ title: t("Error"), description: e.message, variant: "destructive" }),
+  });
+  const token = athlete.link_token;
+  const copy = async () => {
+    if (!token) return;
+    try { await navigator.clipboard.writeText(omccLink(token)); toast({ title: t("tm.linkCopied") }); } catch { window.prompt(t("tm.copyLink"), omccLink(token)); }
+  };
+  const first = athlete.name.trim().split(/\s+/)[0];
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
+      <div className="min-w-0">
+        <p className="text-xs font-bold uppercase tracking-[0.12em]">{t("tm.link")}</p>
+        <p className="text-xs text-muted-foreground">{t("tm.linkHint")}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {token ? (
+          <>
+            <Button size="sm" variant="outline" onClick={copy}><Copy className="mr-1.5 h-3.5 w-3.5" />{t("tm.copyLink")}</Button>
+            <Button size="sm" variant="outline" asChild>
+              <a href={waShareUrl(null, t("tm.waInvite", { name: first, link: omccLink(token) }))} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-1.5 h-3.5 w-3.5" />WhatsApp</a>
+            </Button>
+            <Button size="sm" variant="ghost" disabled={save.isPending} onClick={() => window.confirm(t("tm.confirmNewLink", { name: athlete.name })) && save.mutate(newLinkToken())}>{t("tm.newLink")}</Button>
+          </>
+        ) : (
+          <Button size="sm" disabled={save.isPending} onClick={() => save.mutate(newLinkToken())}>{save.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}{t("tm.createLink")}</Button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function ResultBadge({ race }: { race: Race }) {

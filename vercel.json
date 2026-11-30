@@ -17,6 +17,10 @@
             "destination": "/ferie.html"
         },
         {
+            "source": "/omcc/:token",
+            "destination": "/omcc.html"
+        },
+        {
             "source": "/todo",
             "destination": "/todo.html"
         },
