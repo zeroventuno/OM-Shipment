@@ -21,6 +21,7 @@ export default function TicketModal({ open, onClose, ticket, onSubmit, prefill, 
   const { t } = useTranslation();
   const defaultValues = ticket
     ? {
+        category: ticket.category ?? "cliente",
         clientName: ticket.clientName,
         clientEmail: ticket.clientEmail,
         agent: ticket.agent || "",

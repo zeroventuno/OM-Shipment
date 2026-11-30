@@ -6,24 +6,38 @@ import { Plus } from "lucide-react";
 import { DetailCard } from "@/modules/common/Detail";
 import { formatMoney } from "@/modules/requests/api";
 import { TEAM_KEY, athletesForClient, listAthletes, listTicketCosts } from "./api";
-import { CostDialog } from "./dialogs";
+import { CostDialog, SELECT } from "./dialogs";
 import { useTeamLevel } from "./useTeamLevel";
 
 /**
  * Na pratica di assistenza de um atleta do time: os gastos que a oficina
- * registrou para ela e o botão para registrar mais. Só aparece quando o
- * cliente é um atleta (pelo nome) ou quando a pratica já tem gastos.
+ * registrou para ela e o botão para registrar mais. Aparece quando a pratica
+ * é da categoria OM.CC, quando o cliente é um atleta (pelo nome) ou quando
+ * já tem gastos. Na categoria OM.CC sem atleta reconhecido, dá para escolher.
  */
-export function TicketTeamCard({ ticketId, clientName }: { ticketId: string; clientName: string }) {
+export function TicketTeamCard({ ticketId, clientName, team = false }: { ticketId: string; clientName: string; team?: boolean }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState("");
   const { level, canEdit } = useTeamLevel();
   const athletes = useQuery({ queryKey: [...TEAM_KEY, "athletes"], queryFn: listAthletes, staleTime: 5 * 60_000, enabled: level !== "none" });
   const costs = useQuery({ queryKey: [...TEAM_KEY, "ticket", ticketId], queryFn: () => listTicketCosts(ticketId), enabled: level !== "none" });
   const all = athletes.data ?? [];
   const linked = costs.data?.[0] ? all.find((a) => a.id === costs.data![0].athlete_id) : undefined;
-  const athlete = linked ?? athletesForClient(all.filter((a) => a.active), clientName)[0];
-  if (level === "none" || !athlete) return null;
+  const athlete = linked ?? athletesForClient(all.filter((a) => a.active), clientName)[0] ?? all.find((a) => a.id === picked);
+  if (level === "none") return null;
+  if (!athlete) {
+    if (!team || !canEdit || !all.some((a) => a.active)) return null;
+    return (
+      <DetailCard title={t("tm.ticketCard")}>
+        <p className="text-sm text-muted-foreground">{t("tm.pickAthlete")}</p>
+        <select aria-label={t("tm.col.athlete")} className={SELECT} value={picked} onChange={(e) => setPicked(e.target.value)}>
+          <option value="">—</option>
+          {all.filter((a) => a.active).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      </DetailCard>
+    );
+  }
   const total = (costs.data ?? []).reduce((s, c) => s + c.total, 0);
 
   return (

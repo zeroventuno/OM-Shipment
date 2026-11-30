@@ -1,8 +1,9 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
-import { insertTicketSchema, type InsertTicket, TICKET_PHASES, APPROVAL_STATUSES } from "../schema";
-import { PHASE_LABELS, APPROVAL_LABELS } from "../labels";
+import { insertTicketSchema, type InsertTicket, TICKET_PHASES, APPROVAL_STATUSES, TICKET_CATEGORIES } from "../schema";
+import { PHASE_LABELS, APPROVAL_LABELS, CATEGORY_LABELS } from "../labels";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -37,6 +38,7 @@ export default function TicketForm({ onSubmit, onCancel, defaultValues, prefill,
   const form = useForm<InsertTicket>({
     resolver: zodResolver(insertTicketSchema),
     defaultValues: defaultValues || {
+      category: "cliente",
       clientName: "",
       clientEmail: "",
       agent: "",
@@ -72,6 +74,27 @@ export default function TicketForm({ onSubmit, onCancel, defaultValues, prefill,
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <FormField
+          control={form.control}
+          name="category"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t("tk.category")}</FormLabel>
+              <div role="radiogroup" aria-label={t("tk.category")} className="inline-flex rounded-full border border-border bg-background p-0.5">
+                {TICKET_CATEGORIES.map((c) => {
+                  const on = (field.value ?? "cliente") === c;
+                  return (
+                    <button key={c} type="button" role="radio" aria-checked={on} onClick={() => field.onChange(c)} data-testid={`category-${c}`}
+                      className={cn("h-9 rounded-full px-4 text-xs font-semibold", on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+                      {t(CATEGORY_LABELS[c])}
+                    </button>
+                  );
+                })}
+              </div>
+              {field.value === "omcc" && <p className="text-xs text-muted-foreground">{t("tk.cat.omccHint")}</p>}
+            </FormItem>
+          )}
+        />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField
             control={form.control}

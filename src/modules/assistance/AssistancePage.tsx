@@ -6,8 +6,9 @@ import { Plus } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { TICKET_PHASES, type Ticket, type InsertTicket } from "../schema";
-import { PHASE_LABELS, APPROVAL_LABELS } from "../labels";
+import { TICKET_PHASES, TICKET_CATEGORIES, type Ticket, type InsertTicket, type TicketCategory } from "../schema";
+import { PHASE_LABELS, APPROVAL_LABELS, CATEGORY_LABELS } from "../labels";
+import { cn } from "@/lib/utils";
 import { PageHeader, SearchBox } from "../common/PageHeader";
 import { StageBoard, AgeChip, Tag, ViewToggle, StaleBanner, useViewMode } from "../common/StageBoard";
 import TicketTable from "./TicketTable";
@@ -25,6 +26,7 @@ export default function AssistancePage() {
   const [moving, setMoving] = useState<{ original: Ticket; draft: Ticket } | null>(null);
   const [search, setSearch] = useState("");
   const [onlyStale, setOnlyStale] = useState(false);
+  const [category, setCategory] = useState<TicketCategory | "all">("all");
   const [view, setView] = useViewMode("om-view-assistance");
 
   const { data: tickets = [], isLoading, error } = useQuery({ ...ticketsQuery, ...LIVE });
@@ -83,7 +85,9 @@ export default function AssistancePage() {
   const stale = withAge.filter((x) => x.age.stale);
 
   const term = search.trim().toLowerCase();
+  const catOf = (x: Ticket) => x.category ?? "cliente";
   const filtered = withAge
+    .filter((x) => category === "all" || catOf(x.ticket) === category)
     .filter((x) => !onlyStale || x.age.stale)
     .filter(({ ticket }) =>
       !term ||
@@ -114,8 +118,9 @@ export default function AssistancePage() {
       <span className="text-[13px] text-muted-foreground -mt-1.5">
         {[ticket.component, ticket.brand].filter(Boolean).join(" · ")}
       </span>
-      {(ticket.protocolNumber || ticket.trackingNumber || ticket.approvalStatus) && (
+      {(ticket.protocolNumber || ticket.trackingNumber || ticket.approvalStatus || catOf(ticket) === "omcc") && (
         <div className="flex flex-wrap gap-1.5 pt-2.5 border-t border-muted">
+          {catOf(ticket) === "omcc" && <span className="rounded-full bg-foreground px-2 py-0.5 text-[11px] font-semibold text-background">{t(CATEGORY_LABELS.omcc)}</span>}
           {ticket.approvalStatus && <Tag>{t(APPROVAL_LABELS[ticket.approvalStatus] ?? ticket.approvalStatus)}</Tag>}
           {ticket.protocolNumber && <Tag>{t("Manufacturer prot.")} {ticket.protocolNumber}</Tag>}
           {ticket.phase === "Spedito" && ticket.trackingNumber && (
@@ -141,6 +146,18 @@ export default function AssistancePage() {
           </>
         }
       />
+
+      {tickets.some((x) => catOf(x) === "omcc") && (
+        <div role="radiogroup" aria-label={t("tk.category")} className="inline-flex self-start rounded-full border border-border bg-card p-0.5">
+          {(["all", ...TICKET_CATEGORIES] as const).map((c) => (
+            <button key={c} type="button" role="radio" aria-checked={category === c} onClick={() => setCategory(c)}
+              className={cn("h-9 rounded-full px-4 text-xs font-semibold", category === c ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+              {c === "all" ? t("tk.cat.all") : t(CATEGORY_LABELS[c])}
+              <span className="ml-1.5 tabular-nums opacity-70">{c === "all" ? tickets.length : tickets.filter((x) => catOf(x) === c).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <StaleBanner
         items={stale.map((x) => x.ticket.clientName)}

@@ -12,6 +12,12 @@ export const PHASE_LABELS: Record<string, string> = {
     "Completato": "Completed",
 };
 
+/** Categoria da pratica (tickets.category). */
+export const CATEGORY_LABELS: Record<string, string> = {
+    "cliente": "tk.cat.cliente",
+    "omcc": "tk.cat.omcc",
+};
+
 export const APPROVAL_LABELS: Record<string, string> = {
     "Approvato": "Approved",
     "Rifiutato": "Rejected",

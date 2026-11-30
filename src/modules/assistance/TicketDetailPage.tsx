@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useDateLocale } from "@/i18n/dateLocale";
 import { TICKET_PHASES, type Ticket, type InsertTicket } from "../schema";
-import { PHASE_LABELS, APPROVAL_LABELS } from "../labels";
+import { PHASE_LABELS, APPROVAL_LABELS, CATEGORY_LABELS } from "../labels";
 import { BackLink, DetailCard, FactList, StageStepper } from "../common/Detail";
 import { TicketTeamCard } from "../team/TicketTeamCard";
 import TicketHistory from "./TicketHistory";
@@ -108,7 +108,7 @@ export default function TicketDetailPage() {
       <header className="flex flex-wrap items-end justify-between gap-5">
         <div className="flex flex-col gap-1.5 min-w-0">
           <span className="eyebrow">
-            {ticket.code ?? `#${ticket.id.slice(0, 8)}`} · {t("Opened on {{date}}", { date: dateFmt(ticket.createdAt) })}
+            {ticket.category === "omcc" && <>{t(CATEGORY_LABELS.omcc)} · </>}{ticket.code ?? `#${ticket.id.slice(0, 8)}`} · {t("Opened on {{date}}", { date: dateFmt(ticket.createdAt) })}
           </span>
           <h1 className="page-title break-words">{ticket.clientName}</h1>
           <span className="text-[15px] text-foreground/75">
@@ -164,7 +164,7 @@ export default function TicketDetailPage() {
               </Link>
             )}
           </DetailCard>
-          <TicketTeamCard ticketId={ticket.id} clientName={ticket.clientName} />
+          <TicketTeamCard ticketId={ticket.id} clientName={ticket.clientName} team={ticket.category === "omcc"} />
           <button
             type="button"
             onClick={() => window.confirm(t("Delete this ticket?")) && deleteMutation.mutate()}

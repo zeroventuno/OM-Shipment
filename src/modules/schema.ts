@@ -19,12 +19,17 @@ export interface HistoryEntry {
 
 export const TICKET_PHASES = ["Ingresso", "Spedito", "In lavorazione", "Completato"] as const;
 export const APPROVAL_STATUSES = ["Approvato", "Rifiutato"] as const;
+/** cliente = assistenza a un cliente; omcc = bici del team OM.CC. */
+export const TICKET_CATEGORIES = ["cliente", "omcc"] as const;
+export type TicketCategory = (typeof TICKET_CATEGORIES)[number];
 
 /** Uma linha da tabela `tickets`, já no formato do app. */
 export interface Ticket {
   id: string;
   /** Protocolo interno OMA-AA-NNN (gerado pelo banco). protocolNumber é o do fabricante. */
   code: string | null;
+  /** Categoria (cliente ou OM.CC); as antigas são "cliente". */
+  category?: TicketCategory;
   clientName: string;
   clientEmail: string;
   /** Agente commerciale (testo libero, come nelle garanzie). */
@@ -52,6 +57,7 @@ export interface Ticket {
 const required = (msg = "Required field") => z.string().trim().min(1, msg);
 
 const baseTicketSchema = z.object({
+  category: z.enum(TICKET_CATEGORIES).optional(),
   clientName: required(),
   clientEmail: z.string().email("Invalid email"),
   agent: z.string().optional(),

@@ -55,6 +55,11 @@ export const appResources = {
 
         // Assistências
         "New ticket": "Novo ticket",
+        "tk.category": "Categoria",
+        "tk.cat.all": "Todas",
+        "tk.cat.cliente": "Cliente",
+        "tk.cat.omcc": "OM.CC",
+        "tk.cat.omccHint": "Bike de um atleta do time OM.CC: trabalho interno, não cobrado. Registre peças e mão de obra no card OM.CC da pratica.",
         "Edit ticket": "Editar ticket",
         "Create ticket": "Criar ticket",
         "Ticket updated": "Ticket atualizado",
@@ -445,6 +450,11 @@ export const appResources = {
 
         // Assistenza
         "New ticket": "Nuovo ticket",
+        "tk.category": "Categoria",
+        "tk.cat.all": "Tutte",
+        "tk.cat.cliente": "Cliente",
+        "tk.cat.omcc": "OM.CC",
+        "tk.cat.omccHint": "Bici di un atleta del team OM.CC: lavoro interno, non addebitato. Registra ricambi e manodopera nella scheda OM.CC della pratica.",
         "Edit ticket": "Modifica ticket",
         "Create ticket": "Crea ticket",
         "Ticket updated": "Ticket aggiornato",
