@@ -1,16 +1,20 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { BackLink } from "@/modules/common/Detail";
 import { formatMoney } from "@/modules/requests/api";
 import { Tile } from "@/modules/agents/AgentNumbers";
 import { yearChoices } from "@/modules/agents/api";
-import { TEAM_KEY, athleteKey, deleteAthlete, deleteCost, getAthlete, laborTotal, listCosts, summarize, type TeamCost } from "./api";
-import { AthleteDialog, CostDialog, SELECT } from "./dialogs";
+import {
+  TEAM_KEY, athleteKey, deleteAthlete, deleteCost, deleteRace, deleteSocial, getAthlete, laborTotal, listCosts, listRaces, listSocial,
+  RACE_COSTS, raceDone, socialRows, socialSummary, summarize, type Race, type SocialReading, type TeamCost,
+} from "./api";
+import { AthleteDialog, CostDialog, RaceDialog, SELECT, SocialDialog } from "./dialogs";
+import { useTeamLevel } from "./useTeamLevel";
 import { shortDate } from "./TeamPage";
 
 /** Ficha do atleta: os gastos do ano, um por linha, e o registro de uma intervenção. */
@@ -22,22 +26,38 @@ export default function AthletePage() {
   const qc = useQueryClient();
   const [year, setYear] = useState(yearChoices()[0]);
   const [editing, setEditing] = useState(false);
+  const { canEdit } = useTeamLevel();
   const [costOpen, setCostOpen] = useState(false);
   const [cost, setCost] = useState<TeamCost | undefined>();
   const athlete = useQuery({ queryKey: [...athleteKey(id)], queryFn: () => getAthlete(id) });
   const costs = useQuery({ queryKey: [...TEAM_KEY, "costs", year, id], queryFn: () => listCosts(year, id) });
+  const races = useQuery({ queryKey: [...TEAM_KEY, "races", year, id], queryFn: () => listRaces(year, id) });
+  const social = useQuery({ queryKey: [...TEAM_KEY, "social", year, id], queryFn: () => listSocial(year, id) });
+  const [raceOpen, setRaceOpen] = useState(false);
+  const [race, setRace] = useState<Race | undefined>();
+  const [readingOpen, setReadingOpen] = useState(false);
+  const [reading, setReading] = useState<SocialReading | undefined>();
 
   const remove = useMutation({
     mutationFn: () => deleteAthlete(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: TEAM_KEY }); navigate("/team"); },
   });
   const removeCost = useMutation({ mutationFn: deleteCost, onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }) });
+  const removeRace = useMutation({ mutationFn: deleteRace, onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }) });
+  const removeReading = useMutation({ mutationFn: deleteSocial, onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }) });
 
   if (athlete.isLoading) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin" /></div>;
   if (athlete.error || !athlete.data) return <p className="py-16 text-center text-destructive">{(athlete.error as Error)?.message}</p>;
   const a = athlete.data;
-  const s = summarize([a], costs.data ?? [])[0];
+  const s = summarize([a], costs.data ?? [], races.data ?? [])[0];
+  const soc = socialSummary(social.data ?? [], year);
+  const rows = socialRows(social.data ?? [], year).reverse();
   const openCost = (c?: TeamCost) => { setCost(c); setCostOpen(true); };
+  const openRace = (r?: Race) => { setRace(r); setRaceOpen(true); };
+  const openReading = (r?: SocialReading) => { setReading(r); setReadingOpen(true); };
+  const num = (x: number) => x.toLocaleString(lang === "pt" ? "pt-BR" : "it-IT");
+  const signed = (x: number) => `${x > 0 ? "+" : ""}${num(x)}`;
+  const profileUrl = socialUrl(a.social_profile);
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,28 +66,95 @@ export default function AthletePage() {
         <div className="min-w-0">
           <p className="eyebrow">{[t("tm.eyebrow"), a.discipline, !a.active ? t("tm.inactive") : null].filter(Boolean).join(" · ")}</p>
           <h1 className="text-3xl font-bold tracking-tight">{a.name}</h1>
-          {a.customer && <Link to={`/customers/${a.customer.id}`} className="text-sm underline underline-offset-4">{a.customer.name}</Link>}
+          <div className="flex flex-wrap gap-x-4 text-sm">
+            {a.customer && <Link to={`/customers/${a.customer.id}`} className="underline underline-offset-4">{a.customer.name}</Link>}
+            {a.social_profile && (profileUrl
+              ? <a href={profileUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">{a.social_profile}<ExternalLink className="h-3 w-3" /></a>
+              : <span>{a.social_profile}</span>)}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label={t("tm.year")} className={cn(SELECT, "h-10 w-auto")} value={year} onChange={(e) => setYear(Number(e.target.value))}>
             {yearChoices().map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
-          <Button variant="outline" onClick={() => setEditing(true)}><Pencil className="mr-2 h-4 w-4" />{t("Edit")}</Button>
-          <Button onClick={() => openCost()}><Plus className="mr-2 h-4 w-4" />{t("tm.addCost")}</Button>
+          {canEdit && <Button variant="outline" onClick={() => setEditing(true)}><Pencil className="mr-2 h-4 w-4" />{t("Edit")}</Button>}
         </div>
       </header>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label={t("tm.kpi.total")} value={formatMoney(s.total, lang)} hint={String(year)} />
-        <Tile label={t("tm.kpi.visits")} value={String(s.n)} />
-        <Tile label={t("tm.kpi.parts")} value={formatMoney(s.parts, lang)} />
-        <Tile label={t("tm.kpi.labor")} value={formatMoney(s.labor, lang)} hint={s.other ? `${t("tm.kpi.other")} ${formatMoney(s.other, lang)}` : undefined} />
+        <Tile label={t("tm.kpi.total")} value={formatMoney(s.total, lang)}
+          hint={`${t("tm.workshop")} ${formatMoney(s.workshop, lang)} · ${t("tm.col.races")} ${formatMoney(s.raceCost, lang)}`} />
+        <Tile label={t("tm.kpi.races")} value={String(s.races)} hint={`${t("tm.kpi.podiums")} ${s.podiums} · ${t("tm.kpi.wins", { count: s.wins })}`} />
+        <Tile label={t("tm.kpi.followers")} value={soc.followers != null ? num(soc.followers) : "—"}
+          hint={[soc.growth != null ? t("tm.kpi.growth", { n: signed(soc.growth) }) : null, soc.posts != null ? t("tm.kpi.postsYear", { n: soc.posts }) : null].filter(Boolean).join(" · ") || undefined} />
+        <Tile label={t("tm.kpi.visits")} value={String(s.n)} hint={`${t("tm.kpi.parts")} ${formatMoney(s.parts, lang)} · ${t("tm.kpi.labor")} ${formatMoney(s.labor, lang)}`} />
       </div>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-xs font-bold uppercase tracking-[0.12em]">{t("tm.costs")}</h2>
+        <SectionHead title={t("tm.races")} action={canEdit ? t("tm.addRace") : undefined} onAdd={() => openRace()} />
+        {races.isLoading ? <Loader2 className="h-5 w-5 animate-spin" />
+          : !races.data?.length ? <Empty>{t("tm.noRaces")}</Empty>
+          : (
+            <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
+              {races.data.map((r) => (
+                <li key={r.id} className="flex items-start gap-3 p-4 text-sm">
+                  <span className="hidden w-14 shrink-0 pt-0.5 text-xs font-semibold uppercase text-muted-foreground sm:block">{shortDate(r.race_date, lang)}</span>
+                  <div className="min-w-0 flex-1">
+                    {canEdit ? <button type="button" onClick={() => openRace(r)} className="text-left font-semibold hover:underline">{r.name}</button> : <p className="font-semibold">{r.name}</p>}
+                    <p className="text-xs text-muted-foreground">
+                      <span className="font-semibold uppercase sm:hidden">{shortDate(r.race_date, lang)} · </span>
+                      {[r.location, r.category, r.total ? RACE_PARTS(r, t, lang) : null].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-start sm:gap-3">
+                    <ResultBadge race={r} />
+                    <span className="font-semibold tabular-nums sm:pt-1">{formatMoney(r.total, lang)}</span>
+                    {canEdit && <RowActions onEdit={() => openRace(r)} onDelete={() => window.confirm(t("tm.confirmDeleteRace")) && removeRace.mutate(r.id)} />}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <SectionHead title={t("tm.social")} action={canEdit ? t("tm.addReading") : undefined} onAdd={() => openReading()} />
+        {social.isLoading ? <Loader2 className="h-5 w-5 animate-spin" />
+          : !rows.length ? <Empty>{t("tm.noReadings")}</Empty>
+          : (
+            <div className="overflow-x-auto rounded-lg border border-border bg-card">
+              <table className="w-full text-sm">
+                <thead className="text-left text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
+                  <tr className="border-b border-border">
+                    <th className="px-4 py-3">{t("tm.date")}</th>
+                    <th className="px-3 py-3 text-right">{t("tm.followers")}</th>
+                    <th className="px-3 py-3 text-right">Δ</th>
+                    <th className="hidden px-3 py-3 text-right sm:table-cell">{t("tm.posts")}</th>
+                    <th className="hidden px-3 py-3 text-right sm:table-cell">{t("tm.lastPost")}</th>
+                    <th className="w-20 px-2 py-3" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id} className="border-b border-border last:border-0">
+                      <td className="px-4 py-2.5 font-semibold">{shortDate(r.taken_on, lang)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{num(r.followers)}</td>
+                      <td className={cn("px-3 py-2.5 text-right tabular-nums", r.dFollowers != null && r.dFollowers < 0 && "text-destructive")}>{r.dFollowers != null ? signed(r.dFollowers) : "—"}</td>
+                      <td className="hidden px-3 py-2.5 text-right tabular-nums sm:table-cell">{r.posts != null ? `${num(r.posts)}${r.dPosts != null ? ` (${signed(r.dPosts)})` : ""}` : "—"}</td>
+                      <td className="hidden px-3 py-2.5 text-right text-muted-foreground sm:table-cell">{r.last_post_on ? `${shortDate(r.last_post_on, lang)} · ${t("tm.daysAgo", { n: daysBetween(r.last_post_on, r.taken_on) })}` : "—"}</td>
+                      <td className="px-2 py-1.5">{canEdit && <RowActions onEdit={() => openReading(r)} onDelete={() => window.confirm(t("tm.confirmDeleteReading")) && removeReading.mutate(r.id)} />}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <SectionHead title={t("tm.costs")} action={canEdit ? t("tm.addCost") : undefined} onAdd={() => openCost()} />
         {costs.isLoading ? <Loader2 className="h-5 w-5 animate-spin" />
-          : !costs.data?.length ? <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{t("tm.noCosts")}</p>
+          : !costs.data?.length ? <Empty>{t("tm.noCosts")}</Empty>
           : (
             <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
               {costs.data.map((c) => (
@@ -87,10 +174,7 @@ export default function AthletePage() {
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-start sm:gap-3">
                   <span className="font-semibold tabular-nums sm:pt-1.5">{formatMoney(c.total, lang)}</span>
-                  <div className="flex">
-                    <button type="button" aria-label={t("Edit")} title={t("Edit")} onClick={() => openCost(c)} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-secondary"><Pencil className="h-3.5 w-3.5" /></button>
-                    <button type="button" aria-label={t("Delete")} title={t("Delete")} onClick={() => window.confirm(t("tm.confirmDeleteCost")) && removeCost.mutate(c.id)} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-secondary"><Trash2 className="h-3.5 w-3.5" /></button>
-                  </div>
+                  {canEdit && <RowActions onEdit={() => openCost(c)} onDelete={() => window.confirm(t("tm.confirmDeleteCost")) && removeCost.mutate(c.id)} />}
                   </div>
                 </li>
               ))}
@@ -99,11 +183,64 @@ export default function AthletePage() {
       </section>
 
       {a.notes && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{a.notes}</p>}
-      <button type="button" onClick={() => window.confirm(t("tm.confirmDeleteAthlete", { name: a.name })) && remove.mutate()}
-        className="self-start text-xs font-semibold text-destructive underline underline-offset-4">{t("tm.deleteAthlete")}</button>
+      {canEdit && <button type="button" onClick={() => window.confirm(t("tm.confirmDeleteAthlete", { name: a.name })) && remove.mutate()}
+        className="self-start text-xs font-semibold text-destructive underline underline-offset-4">{t("tm.deleteAthlete")}</button>}
 
       <AthleteDialog open={editing} onClose={() => setEditing(false)} athlete={a} />
       <CostDialog open={costOpen} onClose={() => setCostOpen(false)} athlete={a} cost={cost} />
+      <RaceDialog open={raceOpen} onClose={() => setRaceOpen(false)} athlete={a} race={race} />
+      <SocialDialog open={readingOpen} onClose={() => setReadingOpen(false)} athlete={a} reading={reading} />
+    </div>
+  );
+}
+
+/** @nome vira link do Instagram; link é usado como está. */
+function socialUrl(profile: string | null): string | null {
+  const p = profile?.trim();
+  if (!p) return null;
+  if (/^https?:\/\//i.test(p)) return p;
+  if (/^[\w.]+\.[a-z]{2,}\//i.test(p)) return `https://${p}`;
+  const handle = p.replace(/^@/, "");
+  return /^[\w.]{1,30}$/.test(handle) ? `https://www.instagram.com/${handle}/` : null;
+}
+
+const daysBetween = (from: string, to: string) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000));
+
+function RACE_PARTS(r: Race, t: (k: string) => string, lang: string) {
+  return RACE_COSTS.filter((k) => r[k]).map((k) => `${t(`tm.rc.${k}`).split(" (")[0]} ${formatMoney(r[k], lang)}`).join(", ");
+}
+
+function ResultBadge({ race }: { race: Race }) {
+  const { t } = useTranslation();
+  if (!raceDone(race)) return <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold uppercase text-muted-foreground">{t("tm.upcoming")}</span>;
+  if (race.dnf) return <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold uppercase">DNF</span>;
+  const p = race.position!;
+  return (
+    <span className={cn("rounded-full px-2 py-0.5 text-xs font-bold tabular-nums", p <= 3 ? "bg-foreground text-background" : "bg-secondary")}>
+      {p}°{race.participants ? <span className="font-normal opacity-70">/{race.participants}</span> : null}
+    </span>
+  );
+}
+
+function SectionHead({ title, action, onAdd }: { title: string; action?: string; onAdd: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-xs font-bold uppercase tracking-[0.12em]">{title}</h2>
+      {action && <Button size="sm" variant="outline" onClick={onAdd}><Plus className="mr-1.5 h-3.5 w-3.5" />{action}</Button>}
+    </div>
+  );
+}
+
+const Empty = ({ children }: { children: ReactNode }) =>
+  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{children}</p>;
+
+function RowActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
+  const { t } = useTranslation();
+  const cls = "flex h-8 w-8 items-center justify-center rounded-full hover:bg-secondary";
+  return (
+    <div className="flex">
+      <button type="button" aria-label={t("Edit")} title={t("Edit")} onClick={onEdit} className={cls}><Pencil className="h-3.5 w-3.5" /></button>
+      <button type="button" aria-label={t("Delete")} title={t("Delete")} onClick={onDelete} className={cls}><Trash2 className="h-3.5 w-3.5" /></button>
     </div>
   );
 }

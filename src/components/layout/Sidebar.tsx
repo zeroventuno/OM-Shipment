@@ -12,7 +12,7 @@ import { listPickupRequests, PICKUP_REQUESTS_QUERY_KEY } from '@/modules/pickups
 import { nfcCanAdminQuery } from '@/modules/nfc/api';
 import { FERIE_KEY, listLeaves } from '@/modules/ferie/api';
 import { myAccessQuery } from '@/modules/access/api';
-import { isAreaOn, type AreaKey } from '@/modules/access/areas';
+import { canSeeTeam, isAreaOn, type AreaKey } from '@/modules/access/areas';
 import { useState } from 'react';
 import { LinksDialog } from './LinksDialog';
 import { LegendDialog } from './LegendDialog';
@@ -32,6 +32,8 @@ export interface Area {
     nfcAdminOnly?: boolean;
     /** Só para quem tem acesso a Ferie (painel Accessi). */
     ferieOnly?: boolean;
+    /** Só para quem foi autorizado em OM.CC (painel Accessi). */
+    teamOnly?: boolean;
     /** Só para o administrador do Gestionale. */
     adminOnly?: boolean;
     /** Área que o painel Accessi liga e desliga por login. */
@@ -60,6 +62,7 @@ export const AREAS: Area[] = [
     { icon: Users, label: 'nav.customers', to: '/customers', areaKey: 'clienti' },
     { icon: Contact, label: 'nav.contacts', to: '/contacts', areaKey: 'referenti' },
     { icon: PackageCheck, label: 'nav.entries', to: '/entries', menuOnly: true },
+    { icon: Bike, label: 'tm.menu', to: '/team', menuOnly: true, teamOnly: true },
     { icon: Palmtree, label: 'nav.ferie', to: '/ferie', menuOnly: true, ferieOnly: true },
     { icon: KeyRound, label: 'nav.access', to: '/access', menuOnly: true, adminOnly: true },
     { icon: Nfc, label: 'nav.nfc', to: '/nfc', menuOnly: true, nfcAdminOnly: true },
@@ -146,7 +149,7 @@ export function Sidebar({ open = false, onClose = () => { } }: SidebarProps) {
                 </div>
 
                 <nav className="flex-1 px-4 py-2 space-y-1 overflow-y-auto" aria-label={t('Main menu')}>
-                    {AREAS.filter((area) => (!area.nfcAdminOnly || nfcAdmin) && (!area.ferieOnly || (access && access.ferie !== 'none')) && (!area.adminOnly || access?.admin) && (!area.areaKey || isAreaOn(access, area.areaKey))).map((area) => {
+                    {AREAS.filter((area) => (!area.nfcAdminOnly || nfcAdmin) && (!area.ferieOnly || (access && access.ferie !== 'none')) && (!area.teamOnly || canSeeTeam(access)) && (!area.adminOnly || access?.admin) && (!area.areaKey || isAreaOn(access, area.areaKey))).map((area) => {
                         const inArea = pathname.startsWith(area.to);
                         const count = stale[area.to] ?? 0;
                         return (
@@ -260,11 +263,6 @@ export function Sidebar({ open = false, onClose = () => { } }: SidebarProps) {
                         {isAreaOn(access, 'report') && (
                             <NavLink to="/agents" className={toolBtn} onClick={() => { setToolsOpen(false); onClose(); }}>
                                 <Trophy className="h-4 w-4" />{t('ag.menu')}
-                            </NavLink>
-                        )}
-                        {isAreaOn(access, 'team') && (
-                            <NavLink to="/team" className={toolBtn} onClick={() => { setToolsOpen(false); onClose(); }}>
-                                <Bike className="h-4 w-4" />{t('tm.menu')}
                             </NavLink>
                         )}
                         <div className="flex gap-1.5 pt-2" role="group" aria-label={t('Language')}>

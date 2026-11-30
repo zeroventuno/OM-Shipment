@@ -9,13 +9,15 @@ import { PageHeader } from "@/modules/common/PageHeader";
 import { formatMoney } from "@/modules/requests/api";
 import { Tile } from "@/modules/agents/AgentNumbers";
 import { yearChoices } from "@/modules/agents/api";
-import { TEAM_KEY, listAthletes, listCosts, summarize } from "./api";
+import { TEAM_KEY, listAthletes, listCosts, listRaces, listSocial, socialSummary, summarize } from "./api";
 import { AthleteDialog, SELECT } from "./dialogs";
+import { useTeamLevel } from "./useTeamLevel";
 
 /*
  * Team atleti (Strumenti → /team): quanto custa cada atleta do time no ano,
  * com o que a oficina faz sem cobrar (peças, mão de obra) e o material dado.
- * Ordem: quem custou mais primeiro. O retorno (resultados, mídia) vem depois.
+ * mais as provas (inscrição, viagem, hospedagem, alimentação). Retorno:
+ * provas corridas, pódios e seguidores. Ordem: quem custou mais primeiro.
  */
 
 export const shortDate = (d: string | null, lang: string) =>
@@ -27,16 +29,21 @@ export default function TeamPage() {
   const navigate = useNavigate();
   const [year, setYear] = useState(yearChoices()[0]);
   const [adding, setAdding] = useState(false);
+  const { canEdit } = useTeamLevel();
   const athletes = useQuery({ queryKey: [...TEAM_KEY, "athletes"], queryFn: listAthletes });
   const costs = useQuery({ queryKey: [...TEAM_KEY, "costs", year], queryFn: () => listCosts(year) });
 
-  const rows = summarize(athletes.data ?? [], costs.data ?? []);
-  const total = rows.reduce((s, r) => s + r.total, 0);
-  const visits = rows.reduce((s, r) => s + r.n, 0);
+  const races = useQuery({ queryKey: [...TEAM_KEY, "races", year], queryFn: () => listRaces(year) });
+  const social = useQuery({ queryKey: [...TEAM_KEY, "social", year], queryFn: () => listSocial(year) });
+
+  const rows = summarize(athletes.data ?? [], costs.data ?? [], races.data ?? []);
   const active = (athletes.data ?? []).filter((a) => a.active).length;
-  const sum = (k: "parts" | "labor" | "other") => rows.reduce((s, r) => s + r[k], 0);
-  const loading = athletes.isLoading || costs.isLoading;
-  const error = athletes.error ?? costs.error;
+  const sum = (k: "total" | "workshop" | "raceCost" | "races" | "podiums" | "wins" | "n") => rows.reduce((s, r) => s + r[k], 0);
+  const total = sum("total");
+  const soc = (id: string) => socialSummary((social.data ?? []).filter((x) => x.athlete_id === id), year);
+  const fmt = (x: number) => x.toLocaleString(lang === "pt" ? "pt-BR" : "it-IT");
+  const loading = athletes.isLoading || costs.isLoading || races.isLoading;
+  const error = athletes.error ?? costs.error ?? races.error ?? social.error;
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,7 +53,7 @@ export default function TeamPage() {
             <select aria-label={t("tm.year")} className={cn(SELECT, "h-10 w-auto")} value={year} onChange={(e) => setYear(Number(e.target.value))}>
               {yearChoices().map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
-            <Button onClick={() => setAdding(true)}><Plus className="mr-2 h-4 w-4" />{t("tm.newAthlete")}</Button>
+            {canEdit && <Button onClick={() => setAdding(true)}><Plus className="mr-2 h-4 w-4" />{t("tm.newAthlete")}</Button>}
           </div>
         } />
 
@@ -56,10 +63,10 @@ export default function TeamPage() {
         : (
           <>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Tile label={t("tm.kpi.total")} value={formatMoney(total, lang)} hint={`${t("tm.kpi.parts")} ${formatMoney(sum("parts"), lang)} · ${t("tm.kpi.labor")} ${formatMoney(sum("labor"), lang)}`} />
-              <Tile label={t("tm.kpi.visits")} value={String(visits)} />
-              <Tile label={t("tm.kpi.athletes")} value={String(active)} />
-              <Tile label={t("tm.kpi.avg")} value={formatMoney(active ? total / active : 0, lang)} />
+              <Tile label={t("tm.kpi.total")} value={formatMoney(total, lang)} hint={`${t("tm.workshop")} ${formatMoney(sum("workshop"), lang)} · ${t("tm.col.races")} ${formatMoney(sum("raceCost"), lang)}`} />
+              <Tile label={t("tm.kpi.races")} value={String(sum("races"))} hint={`${t("tm.kpi.visits")} ${sum("n")}`} />
+              <Tile label={t("tm.kpi.podiums")} value={String(sum("podiums"))} hint={t("tm.kpi.wins", { count: sum("wins") })} />
+              <Tile label={t("tm.kpi.avg")} value={formatMoney(active ? total / active : 0, lang)} hint={`${t("tm.kpi.athletes")} ${active}`} />
             </div>
 
             <div className="overflow-x-auto rounded-lg border border-border bg-card">
@@ -67,30 +74,33 @@ export default function TeamPage() {
                 <thead className="text-left text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                   <tr className="border-b border-border">
                     <th className="px-4 py-3">{t("tm.col.athlete")}</th>
-                    <th className="px-3 py-3 text-right">{t("tm.col.visits")}</th>
-                    <th className="hidden px-3 py-3 text-right sm:table-cell">{t("tm.col.parts")}</th>
-                    <th className="hidden px-3 py-3 text-right sm:table-cell">{t("tm.col.labor")}</th>
-                    <th className="hidden px-3 py-3 text-right md:table-cell">{t("tm.col.other")}</th>
+                    <th className="hidden px-3 py-3 text-right sm:table-cell">{t("tm.col.workshop")}</th>
+                    <th className="hidden px-3 py-3 text-right sm:table-cell">{t("tm.col.raceCost")}</th>
                     <th className="px-3 py-3 text-right">{t("tm.col.total")}</th>
-                    <th className="hidden px-4 py-3 text-right sm:table-cell">{t("tm.col.last")}</th>
+                    <th className="px-3 py-3 text-right">{t("tm.col.races")}</th>
+                    <th className="hidden px-3 py-3 text-right md:table-cell">{t("tm.col.podiums")}</th>
+                    <th className="hidden px-4 py-3 text-right md:table-cell">{t("tm.col.followers")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
+                  {rows.map((r) => { const so = soc(r.athlete.id); return (
                     <tr key={r.athlete.id} onClick={() => navigate(`/team/${r.athlete.id}`)}
                       className={cn("cursor-pointer border-b border-border last:border-0 hover:bg-secondary/60", !r.athlete.active && "text-muted-foreground")}>
                       <td className="px-4 py-3">
                         <Link to={`/team/${r.athlete.id}`} className="font-semibold hover:underline" onClick={(e) => e.stopPropagation()}>{r.athlete.name}</Link>
                         <span className="block text-xs text-muted-foreground">{[r.athlete.discipline, !r.athlete.active ? t("tm.inactive") : null].filter(Boolean).join(" · ")}</span>
                       </td>
-                      <td className="px-3 py-3 text-right tabular-nums">{r.n}</td>
-                      <td className="hidden px-3 py-3 text-right tabular-nums sm:table-cell">{formatMoney(r.parts, lang)}</td>
-                      <td className="hidden px-3 py-3 text-right tabular-nums sm:table-cell">{formatMoney(r.labor, lang)}</td>
-                      <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{formatMoney(r.other, lang)}</td>
+                      <td className="hidden px-3 py-3 text-right tabular-nums sm:table-cell">{formatMoney(r.workshop, lang)}<span className="block text-xs text-muted-foreground">{r.n} · {shortDate(r.last, lang)}</span></td>
+                      <td className="hidden px-3 py-3 text-right tabular-nums sm:table-cell">{formatMoney(r.raceCost, lang)}</td>
                       <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatMoney(r.total, lang)}</td>
-                      <td className="hidden px-4 py-3 text-right text-muted-foreground sm:table-cell">{shortDate(r.last, lang)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{r.races}</td>
+                      <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{r.podiums}{r.wins ? <span className="block text-xs text-muted-foreground">{t("tm.kpi.wins", { count: r.wins })}</span> : null}</td>
+                      <td className="hidden px-4 py-3 text-right tabular-nums md:table-cell">
+                        {so.followers != null ? fmt(so.followers) : "—"}
+                        {so.growth != null && <span className={cn("block text-xs", so.growth < 0 ? "text-destructive" : "text-muted-foreground")}>{so.growth > 0 ? "+" : ""}{fmt(so.growth)}</span>}
+                      </td>
                     </tr>
-                  ))}
+                  ); })}
                 </tbody>
               </table>
             </div>

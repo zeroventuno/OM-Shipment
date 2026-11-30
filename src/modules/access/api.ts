@@ -8,8 +8,12 @@ import { requireSupabase } from "@/lib/supabase";
 export type FerieLevel = "none" | "view" | "approve";
 export const FERIE_LEVELS: FerieLevel[] = ["none", "view", "approve"];
 
-export interface MyAccess { admin: boolean; ferie: FerieLevel; areas: Record<string, boolean> }
-export interface UserAccess { user_id: string; email: string; last_sign_in_at: string | null; admin: boolean; ferie: FerieLevel; areas: Record<string, boolean> }
+/** OM.CC (time de atletas): ninguém vê, só vê, responsável (vê e altera). */
+export type TeamLevel = "none" | "view" | "manage";
+export const TEAM_LEVELS: TeamLevel[] = ["none", "view", "manage"];
+
+export interface MyAccess { admin: boolean; ferie: FerieLevel; team?: TeamLevel; areas: Record<string, boolean> }
+export interface UserAccess { user_id: string; email: string; last_sign_in_at: string | null; admin: boolean; ferie: FerieLevel; team?: TeamLevel; areas: Record<string, boolean> }
 
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await requireSupabase().rpc(fn, args);
@@ -36,4 +40,5 @@ export async function createLogin(email: string, ferie: FerieLevel): Promise<{ o
 }
 
 export const setAccess = (target: string, level: FerieLevel) => rpc("access_admin_set", { target, area: "ferie", level });
+export const setTeam = (target: string, level: TeamLevel) => rpc("access_admin_set", { target, area: "team", level });
 export const setArea = (target: string, area: string, on: boolean) => rpc("access_admin_set", { target, area, level: on ? "on" : "off" });

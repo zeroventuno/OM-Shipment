@@ -7,6 +7,7 @@ import { DetailCard } from "@/modules/common/Detail";
 import { formatMoney } from "@/modules/requests/api";
 import { TEAM_KEY, athletesForClient, listAthletes, listTicketCosts } from "./api";
 import { CostDialog } from "./dialogs";
+import { useTeamLevel } from "./useTeamLevel";
 
 /**
  * Na pratica di assistenza de um atleta do time: os gastos que a oficina
@@ -16,17 +17,18 @@ import { CostDialog } from "./dialogs";
 export function TicketTeamCard({ ticketId, clientName }: { ticketId: string; clientName: string }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
-  const athletes = useQuery({ queryKey: [...TEAM_KEY, "athletes"], queryFn: listAthletes, staleTime: 5 * 60_000 });
-  const costs = useQuery({ queryKey: [...TEAM_KEY, "ticket", ticketId], queryFn: () => listTicketCosts(ticketId) });
+  const { level, canEdit } = useTeamLevel();
+  const athletes = useQuery({ queryKey: [...TEAM_KEY, "athletes"], queryFn: listAthletes, staleTime: 5 * 60_000, enabled: level !== "none" });
+  const costs = useQuery({ queryKey: [...TEAM_KEY, "ticket", ticketId], queryFn: () => listTicketCosts(ticketId), enabled: level !== "none" });
   const all = athletes.data ?? [];
   const linked = costs.data?.[0] ? all.find((a) => a.id === costs.data![0].athlete_id) : undefined;
   const athlete = linked ?? athletesForClient(all.filter((a) => a.active), clientName)[0];
-  if (!athlete) return null;
+  if (level === "none" || !athlete) return null;
   const total = (costs.data ?? []).reduce((s, c) => s + c.total, 0);
 
   return (
     <DetailCard title={t("tm.ticketCard")}
-      action={<button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.12em] hover:underline underline-offset-4"><Plus className="h-3.5 w-3.5" />{t("tm.addCost")}</button>}>
+      action={canEdit && <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.12em] hover:underline underline-offset-4"><Plus className="h-3.5 w-3.5" />{t("tm.addCost")}</button>}>
       <p className="text-sm text-muted-foreground">{t("tm.ticketHint", { name: athlete.name })}</p>
       {!!costs.data?.length && (
         <ul className="flex flex-col divide-y divide-muted text-sm">

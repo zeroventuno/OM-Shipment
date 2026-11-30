@@ -4,7 +4,7 @@ import { Notifier } from '@/modules/notify/Notifier';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { myAccessQuery } from '@/modules/access/api';
-import { areaForPath, firstAllowedPath, isAreaOn } from '@/modules/access/areas';
+import { areaForPath, canSeeTeam, firstAllowedPath, isAreaOn, isTeamPath } from '@/modules/access/areas';
 import { Menu } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Sidebar, AREAS, useStaleCounts } from './Sidebar';
@@ -69,7 +69,7 @@ function AreaGate({ children }: { children: React.ReactNode }) {
     if (isLoading) return null;
     if (pathname === '/no-access') return <p className="py-16 text-center text-muted-foreground">{t('acc.noAreas')}</p>;
     const area = areaForPath(pathname);
-    if (pathname === '/' || (area && !isAreaOn(access, area))) return <Navigate to={firstAllowedPath(access)} replace />;
+    if (pathname === '/' || (area && !isAreaOn(access, area)) || (isTeamPath(pathname) && !canSeeTeam(access))) return <Navigate to={firstAllowedPath(access)} replace />;
     return <>{children}</>;
 }
 

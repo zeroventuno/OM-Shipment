@@ -5,7 +5,7 @@ import type { MyAccess } from "./api";
  * O que não está desligado fica ligado. Ferie tem níveis à parte.
  */
 
-export const AREA_KEYS = ["spedizioni", "assistenza", "garanzie", "richieste", "clienti", "referenti", "report", "team"] as const;
+export const AREA_KEYS = ["spedizioni", "assistenza", "garanzie", "richieste", "clienti", "referenti", "report"] as const;
 export type AreaKey = (typeof AREA_KEYS)[number];
 
 /** Começo do endereço de cada área. */
@@ -17,13 +17,17 @@ export const AREA_PATHS: Record<AreaKey, string> = {
   clienti: "/customers",
   referenti: "/contacts",
   report: "/report",
-  team: "/team",
 };
 
 /** Áreas que ficam em Strumenti, não no menu: não servem de página inicial. */
-const TOOL_AREAS: AreaKey[] = ["report", "team"];
+const TOOL_AREAS: AreaKey[] = ["report"];
 
 export const isAreaOn = (access: Pick<MyAccess, "areas"> | undefined, key: AreaKey) => access?.areas?.[key] !== false;
+
+/** OM.CC (/team): só quem foi autorizado no painel Accessi. */
+export const teamLevel = (access: Pick<MyAccess, "team"> | undefined) => access?.team ?? "none";
+export const canSeeTeam = (access: Pick<MyAccess, "team"> | undefined) => teamLevel(access) !== "none";
+export const isTeamPath = (pathname: string) => pathname === "/team" || pathname.startsWith("/team/");
 
 /** Área a que um endereço pertence (ou null se não for uma delas). */
 export function areaForPath(pathname: string): AreaKey | null {

@@ -3,7 +3,9 @@ import { requireSupabase } from "@/lib/supabase";
 /*
  * Team atleti (migration 20261130100000_team_athletes): os atletas do time e
  * o que custam sem pagar. Primeira parte: gastos de oficina (peças + mão de
- * obra), material e outros. Resultados e mídia vêm depois.
+ * obra), material e outros. Segunda (20261130110000_team_races_social):
+ * calendário de provas com os custos e a colocação, e o social (uma leitura
+ * por mês: seguidores, posts, último post).
  */
 
 export const TEAM_KEY = ["team"];
@@ -14,7 +16,7 @@ export interface Part { name: string; qty: number; unit_cost: number }
 
 export interface Athlete {
   id: string; name: string; customer_id: string | null; discipline: string | null; active: boolean;
-  joined_on: string | null; notes: string | null; created_at: string;
+  joined_on: string | null; notes: string | null; social_profile: string | null; created_at: string;
   customer?: { id: string; name: string } | null;
 }
 export interface TeamCost {
@@ -23,7 +25,7 @@ export interface TeamCost {
   ticket_id: string | null; created_at: string;
   ticket?: { id: string; code: string | null } | null;
 }
-export type AthleteInput = Pick<Athlete, "name" | "customer_id" | "discipline" | "active" | "joined_on" | "notes">;
+export type AthleteInput = Pick<Athlete, "name" | "customer_id" | "discipline" | "active" | "joined_on" | "notes" | "social_profile">;
 export type CostInput = Omit<TeamCost, "id" | "total" | "created_at" | "ticket" | "parts_cost">;
 
 const db = () => requireSupabase();
@@ -111,10 +113,113 @@ export function athletesForClient(athletes: Athlete[], clientName: string): Athl
   return athletes.filter((a) => [a.name, a.customer?.name].some((n) => n && n.trim().length > 1 && (c.includes(n.trim().toLowerCase()) || n.trim().toLowerCase().includes(c))));
 }
 
-export interface AthleteSummary { athlete: Athlete; n: number; parts: number; labor: number; other: number; total: number; last: string | null }
+/* ------------------------------------------------------------------ provas */
 
-export function summarize(athletes: Athlete[], costs: TeamCost[]): AthleteSummary[] {
-  const by = new Map(athletes.map((a) => [a.id, { athlete: a, n: 0, parts: 0, labor: 0, other: 0, total: 0, last: null as string | null }]));
+export const RACE_COSTS = ["entry_cost", "travel_cost", "lodging_cost", "food_cost", "other_cost"] as const;
+export type RaceCostKey = (typeof RACE_COSTS)[number];
+
+export interface Race extends Record<RaceCostKey, number> {
+  id: string; athlete_id: string; race_date: string; name: string; location: string | null; category: string | null;
+  position: number | null; participants: number | null; dnf: boolean; other_note: string | null; total: number;
+  notes: string | null; created_at: string;
+}
+export type RaceInput = Omit<Race, "id" | "total" | "created_at">;
+
+const normRace = (r: Race): Race => ({ ...r, ...Object.fromEntries(RACE_COSTS.map((k) => [k, num(r[k])])), total: num(r.total) } as Race);
+
+/** Provas de um ano (todos os atletas ou um só), na ordem do calendário. */
+export async function listRaces(year: number, athleteId?: string): Promise<Race[]> {
+  let q = db().from("team_races").select("*").gte("race_date", `${year}-01-01`).lte("race_date", `${year}-12-31`).order("race_date");
+  if (athleteId) q = q.eq("athlete_id", athleteId);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Race[]).map(normRace);
+}
+
+export async function saveRace(input: RaceInput, id?: string): Promise<void> {
+  const { error } = id ? await db().from("team_races").update(input).eq("id", id) : await db().from("team_races").insert(input);
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteRace(id: string) {
+  const { error } = await db().from("team_races").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+/** Já corrida = tem colocação ou ritiro. */
+export const raceDone = (r: Pick<Race, "position" | "dnf">) => r.dnf || r.position != null;
+
+/* ------------------------------------------------------------------ social */
+
+export interface SocialReading {
+  id: string; athlete_id: string; taken_on: string; followers: number; posts: number | null; last_post_on: string | null;
+  notes: string | null; created_at: string;
+}
+export type SocialInput = Omit<SocialReading, "id" | "created_at">;
+
+/** Leituras do ano e a última do ano anterior (base para a primeira diferença). */
+export async function listSocial(year: number, athleteId?: string): Promise<SocialReading[]> {
+  let q = db().from("team_social").select("*").lte("taken_on", `${year}-12-31`).gte("taken_on", `${year - 1}-01-01`).order("taken_on");
+  if (athleteId) q = q.eq("athlete_id", athleteId);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return (data ?? []) as SocialReading[];
+}
+
+export async function saveSocial(input: SocialInput, id?: string): Promise<void> {
+  const { error } = id ? await db().from("team_social").update(input).eq("id", id) : await db().from("team_social").insert(input);
+  if (error) throw new Error(error.message.includes("duplicate") ? "duplicate" : error.message);
+}
+
+export async function deleteSocial(id: string) {
+  const { error } = await db().from("team_social").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+export interface SocialRow extends SocialReading { dFollowers: number | null; dPosts: number | null }
+
+/** Leituras do ano, cada uma com a diferença para a anterior (a do ano passado conta como base). */
+export function socialRows(readings: SocialReading[], year: number): SocialRow[] {
+  const sorted = [...readings].sort((a, b) => a.taken_on.localeCompare(b.taken_on));
+  return sorted.map((r, i) => {
+    const prev = sorted[i - 1];
+    return {
+      ...r,
+      dFollowers: prev ? r.followers - prev.followers : null,
+      dPosts: prev && r.posts != null && prev.posts != null ? r.posts - prev.posts : null,
+    };
+  }).filter((r) => r.taken_on >= `${year}-01-01`);
+}
+
+export interface SocialSummary { followers: number | null; growth: number | null; posts: number | null; lastPost: string | null }
+
+/** Seguidores na última leitura, crescimento no ano e posts feitos no ano. */
+export function socialSummary(readings: SocialReading[], year: number): SocialSummary {
+  const sorted = [...readings].sort((a, b) => a.taken_on.localeCompare(b.taken_on));
+  const inYear = sorted.filter((r) => r.taken_on >= `${year}-01-01` && r.taken_on <= `${year}-12-31`);
+  if (!inYear.length) return { followers: null, growth: null, posts: null, lastPost: null };
+  const last = inYear[inYear.length - 1];
+  const before = sorted.filter((r) => r.taken_on < `${year}-01-01`);
+  const base = before.length ? before[before.length - 1] : inYear[0];
+  return {
+    followers: last.followers,
+    growth: base === last ? null : last.followers - base.followers,
+    posts: base === last || last.posts == null || base.posts == null ? null : last.posts - base.posts,
+    lastPost: last.last_post_on,
+  };
+}
+
+/* ------------------------------------------------------------------ resumo */
+
+export interface AthleteSummary {
+  athlete: Athlete; n: number; parts: number; labor: number; other: number; workshop: number;
+  races: number; raceCost: number; wins: number; podiums: number; total: number; last: string | null;
+}
+
+export function summarize(athletes: Athlete[], costs: TeamCost[], races: Race[] = []): AthleteSummary[] {
+  const by = new Map(athletes.map((a) => [a.id, {
+    athlete: a, n: 0, parts: 0, labor: 0, other: 0, workshop: 0, races: 0, raceCost: 0, wins: 0, podiums: 0, total: 0, last: null as string | null,
+  }]));
   for (const c of costs) {
     const s = by.get(c.athlete_id);
     if (!s) continue;
@@ -122,10 +227,23 @@ export function summarize(athletes: Athlete[], costs: TeamCost[]): AthleteSummar
     s.parts += c.parts_cost;
     s.labor += laborTotal(c.labor_hours, c.labor_rate);
     s.other += c.other_cost;
+    s.workshop += c.total;
     s.total += c.total;
     if (!s.last || c.cost_date > s.last) s.last = c.cost_date;
   }
-  return [...by.values()].map((s) => ({ ...s, parts: round2(s.parts), labor: round2(s.labor), other: round2(s.other), total: round2(s.total) }))
+  for (const r of races) {
+    const s = by.get(r.athlete_id);
+    if (!s) continue;
+    if (raceDone(r)) s.races += 1;
+    if (!r.dnf && r.position === 1) s.wins += 1;
+    if (!r.dnf && r.position != null && r.position <= 3) s.podiums += 1;
+    s.raceCost += r.total;
+    s.total += r.total;
+  }
+  return [...by.values()].map((s) => ({
+    ...s, parts: round2(s.parts), labor: round2(s.labor), other: round2(s.other), workshop: round2(s.workshop),
+    raceCost: round2(s.raceCost), total: round2(s.total),
+  }))
     .sort((a, b) => b.total - a.total || a.athlete.name.localeCompare(b.athlete.name));
 }
 const round2 = (x: number) => Math.round(x * 100) / 100;

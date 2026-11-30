@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "../common/PageHeader";
-import { ACCESS_LIST_KEY, FERIE_LEVELS, MY_ACCESS_KEY, createLogin, listAccess, myAccessQuery, setAccess, setArea, type FerieLevel } from "./api";
+import { ACCESS_LIST_KEY, FERIE_LEVELS, MY_ACCESS_KEY, TEAM_LEVELS, createLogin, listAccess, myAccessQuery, setAccess, setArea, setTeam, type FerieLevel, type TeamLevel } from "./api";
 import { AREA_KEYS } from "./areas";
 
 /** Painel de acessos: quem vê e quem aprova em Ferie. Só para o administrador. */
@@ -33,6 +33,16 @@ function AccessPanel() {
     },
     onError: (e: Error) => toast({ title: t("Error"), description: e.message, variant: "destructive" }),
   });
+  const team = useMutation({
+    mutationFn: ({ id, level }: { id: string; level: TeamLevel }) => setTeam(id, level),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ACCESS_LIST_KEY });
+      qc.invalidateQueries({ queryKey: MY_ACCESS_KEY });
+      qc.invalidateQueries({ queryKey: ["team"] });
+      toast({ title: t("Saved") });
+    },
+    onError: (e: Error) => toast({ title: t("Error"), description: e.message, variant: "destructive" }),
+  });
   const area = useMutation({
     mutationFn: ({ id, key, on }: { id: string; key: string; on: boolean }) => setArea(id, key, on),
     onSuccess: () => {
@@ -50,6 +60,9 @@ function AccessPanel() {
       <p className="max-w-3xl text-sm text-muted-foreground">{t("acc.areasHint")}</p>
       <ul className="max-w-3xl text-sm flex flex-col gap-1">
         {FERIE_LEVELS.map((l) => <li key={l}><span className="font-semibold">{t(`acc.level.${l}`)}</span>: {t(`acc.levelHint.${l}`)}</li>)}
+      </ul>
+      <ul className="max-w-3xl text-sm flex flex-col gap-1">
+        {TEAM_LEVELS.map((l) => <li key={l}><span className="font-semibold">{t("tm.menu")} · {t(`acc.team.${l}`)}</span>: {t(`acc.teamHint.${l}`)}</li>)}
       </ul>
 
       {users.isLoading ? <p className="py-12 text-center text-muted-foreground">…</p>
@@ -79,6 +92,22 @@ function AccessPanel() {
                     ))}
                   </span>
                   {save.isPending && save.variables?.id === u.user_id && <Loader2 className="h-4 w-4 animate-spin" />}
+                </span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="eyebrow">{t("tm.menu")}</span>
+                  <span role="radiogroup" aria-label={`${t("tm.menu")} · ${u.email}`} className="inline-flex rounded-full border border-border bg-background p-0.5">
+                    {TEAM_LEVELS.map((l) => {
+                      const cur = u.team ?? "none";
+                      return (
+                        <button key={l} type="button" role="radio" aria-checked={cur === l} disabled={team.isPending}
+                          onClick={() => cur !== l && team.mutate({ id: u.user_id, level: l })}
+                          className={cn("h-8 rounded-full px-3 text-xs font-semibold", cur === l ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+                          {t(`acc.team.${l}`)}
+                        </button>
+                      );
+                    })}
+                  </span>
+                  {team.isPending && team.variables?.id === u.user_id && <Loader2 className="h-4 w-4 animate-spin" />}
                 </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`${t("acc.areas")} · ${u.email}`}>

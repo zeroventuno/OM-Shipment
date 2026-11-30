@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaForPath, firstAllowedPath, isAreaOn } from "./areas";
+import { areaForPath, canSeeTeam, firstAllowedPath, isAreaOn, isTeamPath } from "./areas";
 
 describe("áreas por login", () => {
   it("o que não está desligado fica ligado", () => {
@@ -19,5 +19,13 @@ describe("áreas por login", () => {
     const allOff = { spedizioni: false, assistenza: false, garanzie: false, richieste: false, clienti: false, referenti: false };
     expect(firstAllowedPath({ admin: false, ferie: "view", areas: allOff })).toBe("/ferie");
     expect(firstAllowedPath({ admin: false, ferie: "none", areas: allOff })).toBe("/no-access");
+  });
+  it("OM.CC só com autorização", () => {
+    expect(canSeeTeam(undefined)).toBe(false);
+    expect(canSeeTeam({ team: "none" })).toBe(false);
+    expect(canSeeTeam({ team: "view" })).toBe(true);
+    expect(isTeamPath("/team/abc")).toBe(true);
+    expect(isTeamPath("/teams")).toBe(false);
+    expect(areaForPath("/team")).toBeNull();
   });
 });

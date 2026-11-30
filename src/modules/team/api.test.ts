@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ requireSupabase: () => { throw new Error("no db"); } }));
-import { athletesForClient, laborTotal, partsTotal, summarize, type Athlete, type TeamCost } from "./api";
+import { athletesForClient, laborTotal, partsTotal, socialRows, socialSummary, summarize, type Athlete, type Race, type SocialReading, type TeamCost } from "./api";
 
 const ath = (id: string, name: string, extra: Partial<Athlete> = {}): Athlete => ({
-  id, name, customer_id: null, discipline: null, active: true, joined_on: null, notes: null, created_at: "", ...extra,
+  id, name, customer_id: null, discipline: null, active: true, joined_on: null, notes: null, social_profile: null, created_at: "", ...extra,
 });
 const cost = (athlete_id: string, c: Partial<TeamCost>): TeamCost => ({
   id: Math.random().toString(), athlete_id, cost_date: "2026-05-01", kind: "workshop", description: "x", parts: [],
@@ -31,5 +31,26 @@ describe("team: contas", () => {
     expect(athletesForClient(list, "MARCO ROSSI").map((a) => a.id)).toEqual(["a"]);
     expect(athletesForClient(list, "Bianchi Luca Srl").map((a) => a.id)).toEqual(["b"]);
     expect(athletesForClient(list, "Altro")).toEqual([]);
+  });
+
+  it("provas entram no custo e contam vitórias, pódios e ritiri", () => {
+    const race = (r: Partial<Race>): Race => ({
+      id: Math.random().toString(), athlete_id: "a", race_date: "2026-06-01", name: "g", location: null, category: null,
+      position: null, participants: null, dnf: false, entry_cost: 0, travel_cost: 0, lodging_cost: 0, food_cost: 0, other_cost: 0,
+      other_note: null, total: 0, notes: null, created_at: "", ...r,
+    });
+    const [s] = summarize([ath("a", "Anna")], [cost("a", { total: 50 })], [
+      race({ position: 1, total: 100 }), race({ position: 3, total: 40 }), race({ dnf: true, position: 2, total: 10 }), race({ total: 25 }),
+    ]);
+    expect([s.races, s.wins, s.podiums, s.raceCost, s.workshop, s.total]).toEqual([3, 1, 2, 175, 50, 225]);
+  });
+  it("social: crescimento no ano a partir da última leitura do ano anterior", () => {
+    const rd = (taken_on: string, followers: number, posts: number | null): SocialReading => ({
+      id: taken_on, athlete_id: "a", taken_on, followers, posts, last_post_on: null, notes: null, created_at: "",
+    });
+    const list = [rd("2026-12-01", 1000, 200), rd("2027-01-01", 1100, 210), rd("2027-02-01", 1090, null)];
+    expect(socialSummary(list, 2027)).toEqual({ followers: 1090, growth: 90, posts: null, lastPost: null });
+    expect(socialRows(list, 2027).map((r) => [r.taken_on, r.dFollowers, r.dPosts])).toEqual([["2027-01-01", 100, 10], ["2027-02-01", -10, null]]);
+    expect(socialSummary([rd("2027-01-01", 500, 10)], 2027)).toEqual({ followers: 500, growth: null, posts: null, lastPost: null });
   });
 });

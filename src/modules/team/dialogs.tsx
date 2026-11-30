@@ -10,8 +10,8 @@ import { Field } from "@/modules/customers/fields";
 import { formatMoney } from "@/modules/requests/api";
 import { CustomerSearch } from "@/modules/shipments/components/shipments/CustomerSearch";
 import {
-  TEAM_KEY, athleteTickets, laborTotal, lastLaborRate, partsTotal, saveAthlete, saveCost,
-  type Athlete, type CostKind, type Part, type TeamCost,
+  RACE_COSTS, TEAM_KEY, athleteTickets, laborTotal, lastLaborRate, partsTotal, saveAthlete, saveCost, saveRace, saveSocial,
+  type Athlete, type CostKind, type Part, type Race, type RaceCostKey, type SocialReading, type TeamCost,
 } from "./api";
 
 export const SELECT = "flex h-11 w-full rounded-md border border-input bg-card px-3 text-sm";
@@ -24,14 +24,14 @@ const str = (v: number) => (v ? String(v).replace(".", ",") : "");
 export function AthleteDialog({ open, onClose, athlete, onSaved }: { open: boolean; onClose: () => void; athlete?: Athlete; onSaved?: (a: Athlete) => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const blank = { name: "", discipline: "", joined_on: "", notes: "", active: true, customer_id: null as string | null, customerName: "" };
+  const blank = { name: "", discipline: "", joined_on: "", notes: "", social: "", active: true, customer_id: null as string | null, customerName: "" };
   const [v, setV] = useState(blank);
   const [error, setError] = useState("");
   useEffect(() => {
     if (!open) return;
     setError("");
     setV(athlete ? {
-      name: athlete.name, discipline: athlete.discipline ?? "", joined_on: athlete.joined_on ?? "", notes: athlete.notes ?? "",
+      name: athlete.name, discipline: athlete.discipline ?? "", joined_on: athlete.joined_on ?? "", notes: athlete.notes ?? "", social: athlete.social_profile ?? "",
       active: athlete.active, customer_id: athlete.customer_id, customerName: athlete.customer?.name ?? "",
     } : blank);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -39,7 +39,7 @@ export function AthleteDialog({ open, onClose, athlete, onSaved }: { open: boole
   const save = useMutation({
     mutationFn: () => saveAthlete({
       name: v.name.trim(), discipline: v.discipline.trim() || null, joined_on: v.joined_on || null, notes: v.notes.trim() || null,
-      active: v.active, customer_id: v.customerName.trim() ? v.customer_id : null,
+      social_profile: v.social.trim() || null, active: v.active, customer_id: v.customerName.trim() ? v.customer_id : null,
     }, athlete?.id),
     onSuccess: (a) => { qc.invalidateQueries({ queryKey: TEAM_KEY }); onSaved?.(a); onClose(); },
     onError: (e: Error) => setError(e.message),
@@ -65,6 +65,7 @@ export function AthleteDialog({ open, onClose, athlete, onSaved }: { open: boole
               onChange={(name: string) => setV((s) => ({ ...s, customerName: name, customer_id: null }))}
               onSelect={(c: { id: string; name: string }) => setV((s) => ({ ...s, customerName: c.name, customer_id: c.id, name: s.name || c.name }))} />
           </Field></div>
+          <div className="col-span-2"><Field label={t("tm.socialProfile")}><Input value={v.social} placeholder={t("tm.socialPh")} onChange={(e) => setV({ ...v, social: e.target.value })} /></Field></div>
           <div className="col-span-2"><Field label={t("tm.notes")}><Textarea rows={2} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field></div>
           {athlete && (
             <label className="col-span-2 flex items-center gap-2 text-sm">
@@ -199,6 +200,153 @@ export function CostDialog({ open, onClose, athlete, cost, ticketId }: {
             <span className="text-xs font-bold uppercase tracking-[0.12em]">{t("tm.total")}</span>
             <span className="text-xl font-semibold tabular-nums">{formatMoney(total, i18n.language)}</span>
           </div>
+          {error && <p role="alert" className="col-span-2 text-sm font-semibold text-destructive">{error}</p>}
+          <div className="col-span-2 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>{t("Cancel")}</Button>
+            <Button type="submit" disabled={save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("Save")}</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ------------------------------------------------------------------ prova */
+
+const int = (v: string) => (v.trim() ? Math.max(0, Math.round(n(v))) || null : null);
+
+export function RaceDialog({ open, onClose, athlete, race }: { open: boolean; onClose: () => void; athlete: Athlete; race?: Race }) {
+  const { t, i18n } = useTranslation();
+  const qc = useQueryClient();
+  const blank = {
+    race_date: "", name: "", location: "", category: "", position: "", participants: "", dnf: false, other_note: "", notes: "",
+    ...Object.fromEntries(RACE_COSTS.map((k) => [k, ""])) as Record<RaceCostKey, string>,
+  };
+  const [v, setV] = useState(blank);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    setError("");
+    setV(race ? {
+      race_date: race.race_date, name: race.name, location: race.location ?? "", category: race.category ?? "",
+      position: race.position ? String(race.position) : "", participants: race.participants ? String(race.participants) : "",
+      dnf: race.dnf, other_note: race.other_note ?? "", notes: race.notes ?? "",
+      ...Object.fromEntries(RACE_COSTS.map((k) => [k, str(race[k])])) as Record<RaceCostKey, string>,
+    } : blank);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, race]);
+  const total = RACE_COSTS.reduce((s, k) => s + n(v[k]), 0);
+  const save = useMutation({
+    mutationFn: () => saveRace({
+      athlete_id: athlete.id, race_date: v.race_date, name: v.name.trim(), location: v.location.trim() || null, category: v.category.trim() || null,
+      position: v.dnf ? null : int(v.position), participants: int(v.participants), dnf: v.dnf,
+      other_note: v.other_note.trim() || null, notes: v.notes.trim() || null,
+      ...Object.fromEntries(RACE_COSTS.map((k) => [k, n(v[k])])) as Record<RaceCostKey, number>,
+    }, race?.id),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: TEAM_KEY }); onClose(); },
+    onError: (e: Error) => setError(e.message),
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!v.name.trim() || !v.race_date) return setError(t("tm.needRace"));
+    save.mutate();
+  };
+  const set = (k: keyof typeof blank, val: string | boolean) => setV((s) => ({ ...s, [k]: val }));
+  const legend = "mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground";
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{race ? t("tm.editRace") : t("tm.addRace")}</DialogTitle>
+          <DialogDescription>{athlete.name}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="grid grid-cols-2 gap-4">
+          <div className="col-span-2"><Field label={`${t("tm.raceName")} *`}><Input autoFocus={!race} value={v.name} placeholder={t("tm.raceNamePh")} onChange={(e) => set("name", e.target.value)} /></Field></div>
+          <div className="col-span-2 sm:col-span-1"><Field label={`${t("tm.date")} *`}><Input type="date" value={v.race_date} onChange={(e) => set("race_date", e.target.value)} /></Field></div>
+          <div className="col-span-2 sm:col-span-1"><Field label={t("tm.location")}><Input value={v.location} onChange={(e) => set("location", e.target.value)} /></Field></div>
+          <div className="col-span-2"><Field label={t("tm.category")}><Input value={v.category} onChange={(e) => set("category", e.target.value)} /></Field></div>
+
+          <fieldset className="col-span-2 grid grid-cols-2 gap-3">
+            <legend className={legend}>{t("tm.raceCosts")}</legend>
+            {RACE_COSTS.map((k) => (
+              <div key={k} className={k === "travel_cost" ? "col-span-2" : "col-span-1"}>
+                <Field label={t(`tm.rc.${k}`)}><Input inputMode="decimal" placeholder="€" value={v[k]} onChange={(e) => set(k, e.target.value)} /></Field>
+              </div>
+            ))}
+            {n(v.other_cost) > 0 && <div className="col-span-2"><Field label={t("tm.otherNote")}><Input value={v.other_note} onChange={(e) => set("other_note", e.target.value)} /></Field></div>}
+          </fieldset>
+
+          <fieldset className="col-span-2 grid grid-cols-2 gap-3">
+            <legend className={legend}>{t("tm.result")}</legend>
+            <p className="col-span-2 -mt-1 text-xs text-muted-foreground">{t("tm.resultHint")}</p>
+            <div className="col-span-1"><Field label={t("tm.position")}><Input inputMode="numeric" disabled={v.dnf} value={v.dnf ? "" : v.position} onChange={(e) => set("position", e.target.value)} /></Field></div>
+            <div className="col-span-1"><Field label={t("tm.participants")}><Input inputMode="numeric" value={v.participants} onChange={(e) => set("participants", e.target.value)} /></Field></div>
+            <label className="col-span-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" className="h-4 w-4" checked={v.dnf} onChange={(e) => set("dnf", e.target.checked)} />{t("tm.dnf")}
+            </label>
+          </fieldset>
+          <div className="col-span-2"><Field label={t("tm.notes")}><Textarea rows={2} value={v.notes} onChange={(e) => set("notes", e.target.value)} /></Field></div>
+
+          <div className="col-span-2 flex items-baseline justify-between border-t border-border pt-3">
+            <span className="text-xs font-bold uppercase tracking-[0.12em]">{t("tm.total")}</span>
+            <span className="text-xl font-semibold tabular-nums">{formatMoney(total, i18n.language)}</span>
+          </div>
+          {error && <p role="alert" className="col-span-2 text-sm font-semibold text-destructive">{error}</p>}
+          <div className="col-span-2 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>{t("Cancel")}</Button>
+            <Button type="submit" disabled={save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("Save")}</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ---------------------------------------------------------------- social */
+
+/** Dia 1 do mês corrente. */
+const firstOfMonth = () => `${today().slice(0, 8)}01`;
+
+export function SocialDialog({ open, onClose, athlete, reading }: { open: boolean; onClose: () => void; athlete: Athlete; reading?: SocialReading }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [v, setV] = useState({ taken_on: "", followers: "", posts: "", last_post_on: "", notes: "" });
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    setError("");
+    setV(reading ? {
+      taken_on: reading.taken_on, followers: String(reading.followers), posts: reading.posts != null ? String(reading.posts) : "",
+      last_post_on: reading.last_post_on ?? "", notes: reading.notes ?? "",
+    } : { taken_on: firstOfMonth(), followers: "", posts: "", last_post_on: "", notes: "" });
+  }, [open, reading]);
+  const save = useMutation({
+    mutationFn: () => saveSocial({
+      athlete_id: athlete.id, taken_on: v.taken_on, followers: Math.round(n(v.followers.replace(/\./g, ""))),
+      posts: v.posts.trim() ? Math.round(n(v.posts.replace(/\./g, ""))) : null, last_post_on: v.last_post_on || null, notes: v.notes.trim() || null,
+    }, reading?.id),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: TEAM_KEY }); onClose(); },
+    onError: (e: Error) => setError(e.message === "duplicate" ? t("tm.dupReading") : e.message),
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!v.taken_on || !v.followers.trim()) return setError(`${t("tm.takenOn")} · ${t("tm.followers")}`);
+    save.mutate();
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{reading ? t("tm.editReading") : t("tm.addReading")}</DialogTitle>
+          <DialogDescription>{[athlete.name, athlete.social_profile].filter(Boolean).join(" · ")}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="grid grid-cols-2 gap-4">
+          <p className="col-span-2 text-xs text-muted-foreground">{t("tm.readingHint")}</p>
+          <div className="col-span-1"><Field label={`${t("tm.takenOn")} *`}><Input type="date" value={v.taken_on} onChange={(e) => setV({ ...v, taken_on: e.target.value })} /></Field></div>
+          <div className="col-span-1"><Field label={`${t("tm.followers")} *`}><Input autoFocus inputMode="numeric" value={v.followers} onChange={(e) => setV({ ...v, followers: e.target.value })} /></Field></div>
+          <div className="col-span-1"><Field label={t("tm.posts")}><Input inputMode="numeric" value={v.posts} onChange={(e) => setV({ ...v, posts: e.target.value })} /></Field></div>
+          <div className="col-span-1"><Field label={t("tm.lastPost")}><Input type="date" value={v.last_post_on} onChange={(e) => setV({ ...v, last_post_on: e.target.value })} /></Field></div>
+          <p className="col-span-2 -mt-2 text-xs text-muted-foreground">{t("tm.postsHint")}</p>
           {error && <p role="alert" className="col-span-2 text-sm font-semibold text-destructive">{error}</p>}
           <div className="col-span-2 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>{t("Cancel")}</Button>
