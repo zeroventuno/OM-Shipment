@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import { packingCode, packingRefs } from './packingList';
 import { buildExportPdf } from './exportDocs';
+import { partyLabels } from './importDocs';
 
 const blank = async (pages = 1) => {
     const doc = await PDFDocument.create();
@@ -42,5 +43,17 @@ describe('packing list', () => {
         const plain = await pages({ commercial: { consignee: fwd, items: goods, parcels }, packing: { consignee: fwd, parcels, items: goods } });
         const withBuyer = await pages({ commercial: { consignee: fwd, buyer, items: goods, parcels }, packing: { consignee: fwd, buyer, parcels, items: goods } });
         expect(withBuyer).toBe(plain);
+        const billing = await pages({ commercial: { consignee: fwd, buyer, buyerRole: 'billing', items: goods, parcels }, packing: { consignee: fwd, buyer, buyerRole: 'billing', parcels, items: goods } });
+        expect(billing).toBe(plain);
+    });
+
+    it('fatura e entrega em endereços diferentes: Sold to / Ship to, sem falar em despachante', () => {
+        const buyer = { name: 'Cliente', city: 'Panama', country: 'PA' };
+        const b = partyLabels(buyer, 'billing');
+        expect(b.consignee).toBe('SHIP TO / CONSIGNEE');
+        expect(b.buyer).toBe('SOLD TO / BILL TO');
+        expect(`${b.packingSub} ${b.noteLines.join(' ')}`).not.toMatch(/forwarder|onward/i);
+        expect(partyLabels(buyer).packingSub).toMatch(/forwarder/);
+        expect(partyLabels(null).consignee).toBe('CONSIGNEE');
     });
 });

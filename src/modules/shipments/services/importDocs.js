@@ -281,12 +281,44 @@ export function parties(ctx, page, y, leftBox, rightBox) {
  * despachante) e o comprador fica num segundo bloco, com o destino final.
  * Devolve y sem mudar nada quando não há comprador à parte.
  */
-export function buyerParties(ctx, page, y, buyer, consignee) {
+/**
+ * Rótulos das partes quando quem compra não é quem recebe.
+ * role 'billing': mesmo cliente, fatura num endereço e entrega em outro.
+ * role 'forwarder' (padrão): a mercadoria vai a um despachante que entrega ao comprador.
+ */
+export function partyLabels(buyer, role = 'forwarder') {
+    if (!buyer?.name) return { consignee: 'CONSIGNEE', buyer: null, note: null, packingSub: 'Shipper: Officine Mattio · Consignee: customer' };
+    if (role === 'billing') {
+        return {
+            consignee: 'SHIP TO / CONSIGNEE',
+            buyer: 'SOLD TO / BILL TO',
+            note: 'DELIVERY',
+            noteLines: ['Invoice addressed to the buyer (Sold to).', 'Goods delivered to the consignee (Ship to).'],
+            packingSub: 'Shipper: Officine Mattio · Consignee: delivery address of the buyer',
+        };
+    }
+    return {
+        consignee: 'CONSIGNEE / SHIP TO',
+        buyer: 'BUYER / SOLD TO (FINAL CONSIGNEE)',
+        note: 'FINAL DESTINATION',
+        noteLines: null,
+        packingSub: 'Shipper: Officine Mattio · Consignee: forwarder on behalf of the buyer',
+    };
+}
+
+export function buyerParties(ctx, page, y, buyer, consignee, role = 'forwarder') {
     if (!buyer?.name) return y;
+    const labels = partyLabels(buyer, role);
+    if (role === 'billing') {
+        const dest = consignee?.country ? countryLabel(consignee.country, 'en').toUpperCase() : '—';
+        return parties(ctx, page, y,
+            { label: labels.buyer, lines: [buyer.name, ...shipperLines(buyer)] },
+            { label: labels.note, lines: [dest, ...labels.noteLines] });
+    }
     const final = buyer.country ? countryLabel(buyer.country, 'en').toUpperCase() : '—';
     return parties(ctx, page, y,
-        { label: 'BUYER / SOLD TO (FINAL CONSIGNEE)', lines: [buyer.name, ...shipperLines(buyer)] },
-        { label: 'FINAL DESTINATION', lines: [final, `Goods consigned to ${consignee?.name || 'the consignee'}`, 'for onward delivery to the buyer.'] });
+        { label: labels.buyer, lines: [buyer.name, ...shipperLines(buyer)] },
+        { label: labels.note, lines: [final, `Goods consigned to ${consignee?.name || 'the consignee'}`, 'for onward delivery to the buyer.'] });
 }
 
 export function infoStrip(ctx, page, y, cells, widths) {

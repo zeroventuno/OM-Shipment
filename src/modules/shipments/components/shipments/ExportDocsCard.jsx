@@ -13,6 +13,7 @@ import { buildExportPdf, downloadBytes, EUR1_THRESHOLD } from '../../services/ex
 import { itemsTotal, money } from '../../services/importDocs';
 import { originStatementFor, REX_NUMBER, REX_THRESHOLD } from '../../services/commercialInvoice';
 import { findCustomerByName, loadExportCatalog, saveCodeRelations } from '../../services/importDocsApi';
+import { listAddresses } from '@/modules/customers/api';
 import { codeBase, itemFromCatalog, matchCatalogInfo, orderTypeFromHs, parseInvoiceText } from '../../services/invoiceParser';
 import { pdfLines } from '../../services/pdfText';
 import { ddtNumberFromName, parseDdtText } from '../../services/ddtParser';
@@ -64,10 +65,15 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
     const [invoiceCustomer, setInvoiceCustomer] = useState(null); // bloco CUSTOMER lido da fatura
     const invoiceCustomerRef = useRef(null);
     invoiceCustomerRef.current = invoiceCustomer;
-    // Despachante: a mercadoria vai para ele (consignee) e ele entrega ao
-    // cliente em outro país; o cliente da fatura vira o comprador (Sold to).
-    const [viaForwarder, setViaForwarder] = useState(false);
+    // Para onde vai a mercadoria:
+    //   'same'      — o endereço da fatura (ficha do cliente);
+    //   'other'     — outro endereço do mesmo cliente: fatura = Sold to, entrega = Ship to;
+    //   'forwarder' — um despachante que entrega ao cliente em outro país.
+    const [shipMode, setShipMode] = useState('same');
+    const viaForwarder = shipMode === 'forwarder';
     const [forwarder, setForwarder] = useState(emptyConsignee);
+    const [addresses, setAddresses] = useState([]); // endereços de entrega da ficha
+    const [addressId, setAddressId] = useState('');
     const [items, setItems] = useState([emptyItem()]);
     const [freight, setFreight] = useState('');
     const [terms, setTerms] = useState('DAP');
@@ -90,8 +96,10 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
     // Destinatário = ficha do cliente; o país do envio vale se a ficha não tiver.
     useEffect(() => {
         let alive = true;
+        setAddresses([]);
         findCustomerByName(customerName).then((c) => {
             if (!alive) return;
+            if (c?.id) listAddresses(c.id).then((list) => alive && setAddresses(list)).catch(() => {});
             // sem ficha: fica o que a fatura diz (se já foi lida)
             const ci = invoiceCustomerRef.current;
             if (!c?.address_line1 && ci?.address) {
@@ -218,11 +226,13 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
     const freightValue = num(freight) || 0;
     const ciTotal = itemsTotal(goods) + freightValue;
     const mismatch = commercial && amount > 0 && goods.length > 0 && Math.abs(ciTotal - amount) > 0.01;
-    const ciReady = !commercial || (consignee.name.trim() && (!viaForwarder || forwarder.name.trim()) && goods.length > 0);
+    const otherAddress = shipMode !== 'same';
+    const ciReady = !commercial || (consignee.name.trim() && (!otherAddress || (forwarder.name.trim() && forwarder.address.trim())) && goods.length > 0);
     const trimmed = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v).trim()]));
     // no PDF: consignee = quem recebe a mercadoria; buyer = cliente da fatura, se for outro
-    const shipTo = trimmed(viaForwarder ? forwarder : consignee);
-    const buyer = viaForwarder ? trimmed(consignee) : null;
+    const shipTo = trimmed(otherAddress ? forwarder : consignee);
+    const buyer = otherAddress ? trimmed(consignee) : null;
+    const buyerRole = shipMode === 'other' ? 'billing' : 'forwarder';
     // produto sugerido pelo nome e ainda não confirmado: não gera
     const unconfirmed = commercial && items.some((it) => it.unconfirmed && it.description.trim());
     const boxes = (parcels || []).filter((p) => Number(p.weight) > 0);
@@ -241,6 +251,7 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
                 commercial: commercial ? {
                     consignee: shipTo,
                     buyer,
+                    buyerRole,
                     items: goods,
                     freight: freightValue,
                     terms: terms.trim(),
@@ -250,6 +261,7 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
                 packing: boxes.length ? {
                     consignee: shipTo,
                     buyer,
+                    buyerRole,
                     parcels: boxes,
                     items: commercial ? goods : [],
                     ddt: ddtInfo,
@@ -270,6 +282,34 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
             setBusy(false);
         }
     };
+
+    // endereço de entrega da ficha → campos do Ship to (nome = cliente)
+    const fromAddress = (a) => ({
+        ...emptyConsignee,
+        name: consignee.name,
+        address: [a.address_line1, a.address_line2, a.address_line3].filter(Boolean).join(', '),
+        postal_code: a.postal_code || '',
+        city: a.city || '',
+        country: a.country || '',
+        contact: a.contact_name || '',
+        phone: a.phone || '',
+        email: consignee.email,
+    });
+    const pickAddress = (id) => {
+        setAddressId(id);
+        const a = addresses.find((x) => x.id === id);
+        setForwarder(a ? fromAddress(a) : { ...emptyConsignee, name: consignee.name });
+    };
+    const changeShipMode = (mode) => {
+        if (mode === shipMode) return;
+        setShipMode(mode);
+        setAddressId('');
+        if (mode === 'other') {
+            const first = addresses.find((a) => a.is_default) || addresses[0];
+            if (first) { setAddressId(first.id); setForwarder(fromAddress(first)); } else setForwarder({ ...emptyConsignee, name: consignee.name });
+        } else setForwarder(emptyConsignee);
+    };
+    const addressLabel = (a) => [a.label, [a.address_line1, [a.postal_code, a.city].filter(Boolean).join(' '), a.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
 
     const radio = (name, current, set, options) => (
         <div className="space-y-1.5">
@@ -385,16 +425,30 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
                 {commercial && (
                     <div className="space-y-4 rounded-md border border-border p-3">
                         <div className="space-y-3">
-                            <span className={eyebrow}>{viaForwarder ? t('exp.ci.buyer') : t('exp.ci.consignee')}</span>
+                            <span className={eyebrow}>{viaForwarder ? t('exp.ci.buyer') : shipMode === 'other' ? t('exp.ci.billTo') : t('exp.ci.consignee')}</span>
                             {partyFields(consignee, setConsignee)}
                         </div>
-                        <label className="flex items-start gap-2 text-sm cursor-pointer">
-                            <input type="checkbox" className="mt-1 accent-primary" checked={viaForwarder} onChange={(e) => setViaForwarder(e.target.checked)} />
-                            <span><strong>{t('exp.ci.forwarder')}</strong> — {t('exp.ci.forwarderHint')}</span>
-                        </label>
-                        {viaForwarder && (
+                        <div>
+                            <p className={eyebrow}>{t('exp.ci.delivery')}</p>
+                            {radio('exp-ship', shipMode, changeShipMode, [
+                                ['same', t('exp.ci.deliverySame')],
+                                ['other', <><strong>{t('exp.ci.deliveryOther')}</strong> — {t('exp.ci.deliveryOtherHint')}</>],
+                                ['forwarder', <><strong>{t('exp.ci.forwarder')}</strong> — {t('exp.ci.forwarderHint')}</>],
+                            ])}
+                        </div>
+                        {otherAddress && (
                             <div className="space-y-3 rounded-md border border-dashed border-border p-3">
-                                <span className={eyebrow}>{t('exp.ci.shipTo')}</span>
+                                <span className={eyebrow}>{viaForwarder ? t('exp.ci.shipTo') : t('exp.ci.shipToOther')}</span>
+                                {shipMode === 'other' && addresses.length > 0 && (
+                                    <label className="block space-y-1.5 text-sm">
+                                        <span className="text-muted-foreground">{t('exp.ci.pickAddress')}</span>
+                                        <select className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" value={addressId} onChange={(e) => pickAddress(e.target.value)}>
+                                            {addresses.map((a) => <option key={a.id} value={a.id}>{addressLabel(a)}</option>)}
+                                            <option value="">{t('exp.ci.typeAddress')}</option>
+                                        </select>
+                                    </label>
+                                )}
+                                {shipMode === 'other' && addresses.length === 0 && <p className="text-xs text-muted-foreground">{t('exp.ci.noAddresses')}</p>}
                                 {partyFields(forwarder, setForwarder)}
                             </div>
                         )}
