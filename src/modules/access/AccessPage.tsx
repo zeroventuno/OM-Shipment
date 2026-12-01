@@ -129,7 +129,6 @@ function AccessPanel() {
           </ul>
         )}
       <NewLogin />
-      <p className="max-w-3xl text-xs text-muted-foreground">{t("acc.nfc")}</p>
     </div>
   );
 }

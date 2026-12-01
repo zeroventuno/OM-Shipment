@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { requireSupabase } from '@/lib/supabase';
-import { publicOrigin } from '@/modules/nfc/text';
+import { publicOrigin } from '@/lib/publicOrigin';
 
 /*
  * Links gerais dos formulários, para copiar e mandar: pedido de envio (interno),

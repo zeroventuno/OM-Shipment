@@ -6,7 +6,6 @@ import { reportResources } from '@/modules/report/i18n';
 import { contactsResources } from '@/modules/contacts/i18n';
 import { duplicatesResources } from '@/modules/customers/duplicates.i18n';
 import { serviceResources } from '@/modules/service/i18n';
-import { nfcResources } from '@/modules/nfc/i18n';
 import { pickupResources } from '@/modules/pickups/i18n';
 import { linksResources } from '@/components/layout/links.i18n';
 import { ferieResources } from '@/modules/ferie/i18n';
@@ -37,8 +36,8 @@ i18n
     .use(initReactI18next)
     .init({
         resources: {
-            pt: { translation: { ...shipmentResources.pt.translation, ...appResources.pt, ...reportResources.pt, ...contactsResources.pt, ...duplicatesResources.pt, ...serviceResources.pt, ...nfcResources.pt, ...pickupResources.pt, ...linksResources.pt, ...ferieResources.pt, ...todoResources.pt, ...entriesResources.pt, ...agentsResources.pt, ...ratesResources.pt, ...teamResources.pt, ...quickResources.pt, ...accessResources.pt, ...notifyResources.pt, ...pwaResources.pt } },
-            it: { translation: { ...shipmentResources.it.translation, ...appResources.it, ...reportResources.it, ...contactsResources.it, ...duplicatesResources.it, ...serviceResources.it, ...nfcResources.it, ...pickupResources.it, ...linksResources.it, ...ferieResources.it, ...todoResources.it, ...entriesResources.it, ...agentsResources.it, ...ratesResources.it, ...teamResources.it, ...quickResources.it, ...accessResources.it, ...notifyResources.it, ...pwaResources.it } },
+            pt: { translation: { ...shipmentResources.pt.translation, ...appResources.pt, ...reportResources.pt, ...contactsResources.pt, ...duplicatesResources.pt, ...serviceResources.pt, ...pickupResources.pt, ...linksResources.pt, ...ferieResources.pt, ...todoResources.pt, ...entriesResources.pt, ...agentsResources.pt, ...ratesResources.pt, ...teamResources.pt, ...quickResources.pt, ...accessResources.pt, ...notifyResources.pt, ...pwaResources.pt } },
+            it: { translation: { ...shipmentResources.it.translation, ...appResources.it, ...reportResources.it, ...contactsResources.it, ...duplicatesResources.it, ...serviceResources.it, ...pickupResources.it, ...linksResources.it, ...ferieResources.it, ...todoResources.it, ...entriesResources.it, ...agentsResources.it, ...ratesResources.it, ...teamResources.it, ...quickResources.it, ...accessResources.it, ...notifyResources.it, ...pwaResources.it } },
         },
         lng: savedLanguage(),
         fallbackLng: 'it',

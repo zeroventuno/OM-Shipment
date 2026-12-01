@@ -2,23 +2,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
-import type { Plugin } from 'vite'
-
-// Em desenvolvimento, /t/<code> abre a página do chip (em produção quem faz isso é o vercel.json).
-function nfcTagPage(): Plugin {
-  return {
-    name: 'nfc-tag-page',
-    configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
-        if (req.url && /^\/t\/[^/?#]+\/?(\?.*)?$/.test(req.url)) req.url = '/tag.html'
-        next()
-      })
-    },
-  }
-}
 
 export default defineConfig({
-  plugins: [react(), nfcTagPage()],
+  plugins: [react()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
@@ -40,8 +26,6 @@ export default defineConfig({
         omcc: path.resolve(import.meta.dirname, 'omcc.html'),
         // todo.html: o To Do como app de celular (/todo), com o manifest.
         todo: path.resolve(import.meta.dirname, 'todo.html'),
-        // tag.html: página leve do chip NFC (/t/<code>), sem a aplicação inteira.
-        tag: path.resolve(import.meta.dirname, 'tag.html'),
       },
       output: {
         // Separa as bibliotecas pesadas do código da aplicação: elas mudam

@@ -19,7 +19,7 @@ O usuário é o Cristiano. Ele escreve em português do Brasil e muitas vezes ac
 - Nunca mostrar chaves nem abrir `.env` para ler. Nunca digitar senhas do usuário.
 - Commit só quando ele pedir. Não mexer nos arquivos soltos da raiz que são dele.
 - Quando precisar de uma decisão, terminar a mensagem com **uma pergunta clara, escrita**.
-- **NFC:** é produto próprio do Cristiano (Ventuno ID, repositório `zeroventuno/ventuno-id`). Aqui o NFC fica só escondido, visível ao login dele (tabela `nfc_admins`), para demonstrar. Não evoluir o NFC neste projeto.
+- **NFC:** é produto próprio do Cristiano (Ventuno ID, repositório `zeroventuno/ventuno-id`). Desde 01/12/2026 o NFC saiu do Gestionale (código, rotas e `tag.html`; as tabelas `nfc_*` saem pela migration `20261201090000_drop_nfc.sql`). Não trazer nada de NFC nem do VENTUNO ID para este projeto.
 
 ## Comandos
 

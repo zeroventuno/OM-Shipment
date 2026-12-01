@@ -1,10 +1,6 @@
 {
     "rewrites": [
         {
-            "source": "/t/:code",
-            "destination": "/tag.html"
-        },
-        {
             "source": "/assistenza/:token",
             "destination": "/assistenza.html"
         },

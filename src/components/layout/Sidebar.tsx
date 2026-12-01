@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { LogOut, X, LayoutGrid, Truck, Wrench, ShieldCheck, Inbox, Users, Contact, FileBarChart, Nfc, Link2, BookOpen, Palmtree, KeyRound, PackageCheck, Trophy, Calculator, Bike, type LucideIcon } from 'lucide-react';
+import { LogOut, X, LayoutGrid, Truck, Wrench, ShieldCheck, Inbox, Users, Contact, FileBarChart, Link2, BookOpen, Palmtree, KeyRound, PackageCheck, Trophy, Calculator, Bike, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
@@ -9,7 +9,6 @@ import { warrantiesQuery, warrantyAge } from '@/modules/warranties/api';
 import { listRequests, REQUESTS_QUERY_KEY } from '@/modules/requests/api';
 import { listServiceRequests, SERVICE_REQUESTS_QUERY_KEY } from '@/modules/service/api';
 import { listPickupRequests, PICKUP_REQUESTS_QUERY_KEY } from '@/modules/pickups/api';
-import { nfcCanAdminQuery } from '@/modules/nfc/api';
 import { FERIE_KEY, listLeaves } from '@/modules/ferie/api';
 import { myAccessQuery } from '@/modules/access/api';
 import { canSeeTeam, isAreaOn, type AreaKey } from '@/modules/access/areas';
@@ -29,8 +28,6 @@ export interface Area {
     sub?: { label: string; to: string; end?: boolean; countKey?: string }[];
     /** Fora da barra de baixo do celular (cabem 6): fica só no menu lateral. */
     menuOnly?: boolean;
-    /** Só para quem administra os chips NFC (produto à parte do Gestionale). */
-    nfcAdminOnly?: boolean;
     /** Só para quem tem acesso a Ferie (painel Accessi). */
     ferieOnly?: boolean;
     /** Só para quem foi autorizado em OM.CC (painel Accessi). */
@@ -66,7 +63,6 @@ export const AREAS: Area[] = [
     { icon: Bike, label: 'tm.menu', to: '/team', menuOnly: true, teamOnly: true },
     { icon: Palmtree, label: 'nav.ferie', to: '/ferie', menuOnly: true, ferieOnly: true },
     { icon: KeyRound, label: 'nav.access', to: '/access', menuOnly: true, adminOnly: true },
-    { icon: Nfc, label: 'nav.nfc', to: '/nfc', menuOnly: true, nfcAdminOnly: true },
 ];
 
 /** Quantos processos estão parados há mais de 30 dias em cada área. */
@@ -111,7 +107,6 @@ export function Sidebar({ open = false, onClose = () => { } }: SidebarProps) {
     const [linksOpen, setLinksOpen] = useState(false);
     const [legendOpen, setLegendOpen] = useState(false);
     const [toolsOpen, setToolsOpen] = useState(false);
-    const nfcAdmin = useQuery({ ...nfcCanAdminQuery, enabled: !!user }).data === true;
     const access = useQuery({ ...myAccessQuery, enabled: !!user }).data;
 
     const handleSignOut = async () => {
@@ -154,7 +149,7 @@ export function Sidebar({ open = false, onClose = () => { } }: SidebarProps) {
                 </div>
 
                 <nav className="flex-1 px-4 py-2 space-y-1 overflow-y-auto" aria-label={t('Main menu')}>
-                    {AREAS.filter((area) => (!area.nfcAdminOnly || nfcAdmin) && (!area.ferieOnly || (access && access.ferie !== 'none')) && (!area.teamOnly || canSeeTeam(access)) && (!area.adminOnly || access?.admin) && (!area.areaKey || isAreaOn(access, area.areaKey))).map((area) => {
+                    {AREAS.filter((area) => (!area.ferieOnly || (access && access.ferie !== 'none')) && (!area.teamOnly || canSeeTeam(access)) && (!area.adminOnly || access?.admin) && (!area.areaKey || isAreaOn(access, area.areaKey))).map((area) => {
                         const inArea = pathname.startsWith(area.to);
                         const count = stale[area.to] ?? 0;
                         return (

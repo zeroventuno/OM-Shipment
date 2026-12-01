@@ -28,8 +28,6 @@ const RequestFormPage = lazy(() => import('@/modules/requests/RequestFormPage'))
 const ServiceFormPage = lazy(() => import('@/modules/service/ServiceFormPage'))
 const ServiceRequestsPage = lazy(() => import('@/modules/service/ServiceRequestsPage'))
 // Chips NFC (piloto): cartão do atleta, sem login, e painel da equipe.
-const NfcProfilePage = lazy(() => import('@/modules/nfc/NfcProfilePage'))
-const NfcAdminPage = lazy(() => import('@/modules/nfc/NfcAdminPage'))
 // Pedido de retirada para lojas e parceiros externos: só envia, sem login.
 const PickupFormPage = lazy(() => import('@/modules/pickups/PickupFormPage'))
 const PickupRequestsPage = lazy(() => import('@/modules/pickups/PickupRequestsPage'))
@@ -71,9 +69,6 @@ export default function App() {
             <Route path="/ritiro/:token" element={page(<PickupFormPage />)} />
             <Route path="/ferie/:token" element={page(<FerieFormPage />)} />
             <Route path="/omcc/:token" element={page(<OmccFormPage />)} />
-            {/* /t/<code> é a página leve tag.html (vercel.json); estas são as do atleta */}
-            <Route path="/t/:code/registra" element={page(<NfcProfilePage key="claim" />)} />
-            <Route path="/nfc/profilo" element={page(<NfcProfilePage key="edit" />)} />
             <Route path="/todo" element={<ProtectedRoute>{page(<TodoPage />)}</ProtectedRoute>} />
             <Route path="/entries/:id/print" element={<ProtectedRoute>{page(<EntryPrintPage />)}</ProtectedRoute>} />
             <Route path="/report" element={<ProtectedRoute>{page(<ReportGate><ReportPage /></ReportGate>)}</ProtectedRoute>} />
@@ -104,7 +99,6 @@ export default function App() {
                 <Route path="warranties/:id" element={page(<WarrantyDetailPage />)} />
 
                 <Route path="service-requests" element={page(<ServiceRequestsPage />)} />
-                <Route path="nfc" element={page(<NfcAdminPage />)} />
 
                 <Route path="customers" element={page(<CustomersPage />)} />
                 <Route path="customers/duplicates" element={page(<DuplicatesPage />)} />

@@ -41,7 +41,6 @@ const it = {
   "acc.err.login_required": "Sessione scaduta: entra di nuovo.",
   "acc.err.invite_failed": "Supabase non ha inviato l'invito. Riprova o crea il login dal pannello di Supabase.",
   "acc.err.unexpected": "Non è stato possibile creare il login. Riprova.",
-  "acc.nfc": "I chip NFC restano visibili solo all'amministratore. I link personali delle ferie funzionano senza login e non cambiano.",
   "fe.readOnly": "Solo visione: puoi vedere tutto, ma approvare e modificare spetta a chi ha l'accesso completo.",
   "fe.noAccess": "Non hai accesso alle ferie. Chiedi all'amministratore.",
 };
@@ -87,7 +86,6 @@ const pt: typeof it = {
   "acc.err.login_required": "Sessão expirada: entre de novo.",
   "acc.err.invite_failed": "O Supabase não enviou o convite. Tente de novo ou crie o login pelo painel do Supabase.",
   "acc.err.unexpected": "Não foi possível criar o login. Tente de novo.",
-  "acc.nfc": "Os chips NFC continuam visíveis só para o administrador. Os links pessoais de férias funcionam sem login e não mudam.",
   "fe.readOnly": "Só ver: você vê tudo, mas aprovar e editar fica com quem tem acesso total.",
   "fe.noAccess": "Você não tem acesso às férias. Peça ao administrador.",
 };
