@@ -11,17 +11,18 @@ import { cn } from "@/lib/utils";
 import { Field } from "@/modules/customers/fields";
 import { PageHeader } from "../common/PageHeader";
 import { myAccessQuery } from "../access/api";
+import { CalendarLink } from "./CalendarLink";
 import { LeaveMap } from "./LeaveMap";
 import { PeopleChecklist } from "./PeopleChecklist";
 import { waInviteMessage, waMessage, waNumber, waShareUrl, waUrl } from "./whatsapp";
-import { CanEditProvider, MonthNav, PartPicker, SectorsProvider, useCanEdit, StatusChip, useDuration, useMonthWindow, useSectorName, useSectors } from "./parts";
+import { CanEditProvider, EventsProvider, MonthNav, PartPicker, SectorsProvider, useCanEdit, StatusChip, useDuration, useMonthWindow, useSectorName, useSectors } from "./parts";
 import {
   FERIE_KEY, addLeave, cancelLeave, decideLeave, deleteLeave, deleteEvent, ferieLink, listEmployees, listEvents, listLeaves, listVans,
   deleteEmployee, saveEmployee, saveEvent, saveSector, getNameOrder, setNameOrder, saveVan, setEmployeeToken, deleteSector, listSectors,
   type StaffEmployee, type StaffEvent, type StaffLeave, type Van,
 } from "./api";
 import {
-  EVENT_KINDS, absences, displayName, orderedSectors, sectorId, splitName, blockingEvent, conflictsFor, isActive, leaveHours, newLinkToken, parseHours, todayRome, workingDays,
+  EVENT_KINDS, absences, displayName, orderedSectors, sectorId, splitName, blockingEvent, closureDays, conflictsFor, shortages, isActive, leaveHours, newLinkToken, parseHours, todayRome, workingDays,
   type DayPart, type EventKind, type NameOrder, type Sector, type SectorInfo,
 } from "./logic";
 import { LIVE } from "@/lib/live";
@@ -67,6 +68,7 @@ function FerieInner({ canEdit }: { canEdit: boolean }) {
 
   return (
     <SectorsProvider value={sectors.data ?? []}>
+    <EventsProvider value={events.data ?? []}>
     <CanEditProvider value={canEdit}>
     <div className="flex flex-col gap-6">
       <PageHeader eyebrow={t("fe.eyebrow")} title={t("fe.title")} actions={canEdit && (
@@ -99,7 +101,7 @@ function FerieInner({ canEdit }: { canEdit: boolean }) {
           ) : tab === "agenda" ? (
             <AgendaTab events={events.data!} employees={people} vans={vans.data!} onEdit={setEditingEvent} />
           ) : tab === "people" ? (
-            <PeopleTab employees={people} leaves={leaves.data!} order={order} />
+            <PeopleTab employees={people} leaves={leaves.data!} events={events.data!} order={order} />
           ) : tab === "sectors" ? (
             <SectorsTab sectors={sectors.data!} employees={people} />
           ) : <VansTab vans={vans.data!} />}
@@ -109,6 +111,7 @@ function FerieInner({ canEdit }: { canEdit: boolean }) {
       {addingLeave && <AddLeaveDialog employees={active} onClose={() => setAddingLeave(false)} />}
     </div>
     </CanEditProvider>
+    </EventsProvider>
     </SectorsProvider>
   );
 }
@@ -146,7 +149,7 @@ function MapTab({ employees, leaves, events, vans, onLeave, onEvent }: {
   if (!employees.length) return <p className="py-16 text-center text-muted-foreground">{t("fe.noPeople")}</p>;
   return (
     <div className="flex flex-col gap-3">
-      <MonthNav win={win} />
+      <div className="flex flex-wrap items-center justify-between gap-2"><MonthNav win={win} /><CalendarLink /></div>
       <LeaveMap from={win.first} days={win.days} today={win.today} employees={employees} leaves={leaves}
         events={events} vans={vans} onLeave={onLeave} onEvent={onEvent} />
       <p className="text-xs text-muted-foreground">{t("fe.map.hint")}</p>
@@ -169,12 +172,15 @@ function Conflicts({ leave, employees, leaves, events }: { leave: StaffLeave; em
   const span = useDates();
   const person = employees.find((e) => e.id === leave.employee_id);
   if (!person) return null;
-  const peers = conflictsFor(person, leave.start_date, leave.end_date, employees.filter((e) => e.active), absences(leaves, events), leave.id);
+  const args = [person, leave.start_date, leave.end_date, employees.filter((e) => e.active), absences(leaves, events), leave.id, { sectors: sectorList, events }] as const;
+  const peers = conflictsFor(...args);
+  const short = shortages(...args);
   const block = blockingEvent(person, leave.start_date, leave.end_date, events);
-  if (!peers.length && !block) return <p className="text-xs text-muted-foreground">{t("fe.noConflicts")}</p>;
+  if (!peers.length && !block && !short.length) return <p className="text-xs text-muted-foreground">{t("fe.noConflicts")}</p>;
   return (
     <div className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
       {block && <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle className="h-3.5 w-3.5" />{t("fe.blockedBy", { title: block.title, dates: span(block.start_date, block.end_date) })}</p>}
+      {short.map((x) => <p key={x.sector} className="font-semibold">{t("fe.shortage", { sector: sn(x.sector), present: x.present, min: x.min })}</p>)}
       {peers.map((p, i) => (
         <p key={i}>
           {t(p.source === "event" ? "fe.conflictAway" : "fe.conflictWith", {
@@ -462,7 +468,7 @@ function EventDialog({ value, employees, vans, onClose }: { value: Partial<Staff
     start_date: value.start_date ?? todayRome(), end_date: value.end_date ?? value.start_date ?? todayRome(),
     start_time: value.start_time?.slice(0, 5) ?? "", end_time: value.end_time?.slice(0, 5) ?? "",
     sector: (value.sector ?? "") as Sector | "", employee_ids: value.employee_ids ?? [], van_id: value.van_id ?? vans[0]?.id ?? "",
-    notes: value.notes ?? "",
+    notes: value.notes ?? "", deducts_leave: value.deducts_leave ?? false,
   });
   const save = useSave(saveEvent, onClose);
   const remove = useMutation({
@@ -492,8 +498,13 @@ function EventDialog({ value, employees, vans, onClose }: { value: Partial<Staff
           <div className="sm:col-span-2"><Field label={t("fe.eventTitle")}><Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={t(`fe.titleExample.${f.kind}`)} /></Field></div>
           <Field label={t("fe.from")}><Input type="date" value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value, end_date: e.target.value > f.end_date ? e.target.value : f.end_date })} /></Field>
           <Field label={t("fe.to")}><Input type="date" value={f.end_date} min={f.start_date} onChange={(e) => setF({ ...f, end_date: e.target.value })} /></Field>
+          {f.kind !== "closure" && (<>
           <Field label={t("fe.startTime")}><Input type="time" value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} /></Field>
           <Field label={t("fe.endTime")}><Input type="time" value={f.end_time} onChange={(e) => setF({ ...f, end_time: e.target.value })} /></Field>
+          </>)}
+          {f.kind === "closure" && (
+            <label className="sm:col-span-2 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={f.deducts_leave} onChange={(e) => setF({ ...f, deducts_leave: e.target.checked })} />{t("fe.deducts")}</label>
+          )}
           {withSector && (
             <div className="sm:col-span-2"><Field label={t("fe.sectorLabel")}>
               <select className={select} value={f.sector} onChange={(e) => setF({ ...f, sector: e.target.value as Sector | "" })}>
@@ -533,7 +544,7 @@ function EventDialog({ value, employees, vans, onClose }: { value: Partial<Staff
 
 // --- Pessoas ----------------------------------------------------------------
 
-function PeopleTab({ employees, leaves, order }: { employees: StaffEmployee[]; leaves: StaffLeave[]; order: NameOrder }) {
+function PeopleTab({ employees, leaves, events, order }: { employees: StaffEmployee[]; leaves: StaffLeave[]; events: StaffEvent[]; order: NameOrder }) {
   const { t } = useTranslation();
   const canEdit = useCanEdit();
   const sn = useSectorName();
@@ -545,11 +556,12 @@ function PeopleTab({ employees, leaves, order }: { employees: StaffEmployee[]; l
     const m = new Map<string, number>();
     const h = new Map<string, number>();
     for (const l of leaves) if (l.status === "approved" && l.start_date.startsWith(year)) {
-      m.set(l.employee_id, (m.get(l.employee_id) ?? 0) + workingDays(l));
+      m.set(l.employee_id, (m.get(l.employee_id) ?? 0) + workingDays(l, events));
       if (leaveHours(l)) h.set(l.employee_id, (h.get(l.employee_id) ?? 0) + leaveHours(l));
     }
     return { days: m, hours: h };
-  }, [leaves, year]);
+  }, [leaves, events, year]);
+  const closed = closureDays(events, year);
   const link = useSave(({ id, token }: { id: string; token: string | null }) => setEmployeeToken(id, token));
   const setOrder = useSave(setNameOrder);
   const copy = async (token: string) => {
@@ -595,7 +607,7 @@ function PeopleTab({ employees, leaves, order }: { employees: StaffEmployee[]; l
                         <span className="block font-semibold hover:underline">{e.name}</span>
                         <span className="block text-sm text-muted-foreground">
                           {e.secondary_sector ? `+ ${sn(e.secondary_sector)} · ` : ""}
-                          {t("fe.usedThisYear", { count: used.days.get(e.id) ?? 0, year })}{used.hours.get(e.id) ? ` + ${t("fe.permitHours", { count: used.hours.get(e.id), n: String(used.hours.get(e.id)).replace(".", ",") })}` : ""}
+                          {t("fe.usedThisYear", { count: (used.days.get(e.id) ?? 0) + closed, year })}{used.hours.get(e.id) ? ` + ${t("fe.permitHours", { count: used.hours.get(e.id), n: String(used.hours.get(e.id)).replace(".", ",") })}` : ""}
                         </span>
                       </button>
                     </div>
@@ -702,6 +714,7 @@ function SectorsTab({ sectors, employees }: { sectors: SectorInfo[]; employees: 
   const save = useSave(({ s, isNew }: { s: SectorInfo; isNew: boolean }) => saveSector(s, isNew), () => setEditing(null));
   const remove = useSave(deleteSector, () => setEditing(null));
   const count = (id: string) => employees.filter((e) => e.primary_sector === id || e.secondary_sector === id).length;
+  const active = (id: string) => employees.filter((e) => e.active && (e.primary_sector === id || e.secondary_sector === id)).length;
   const sorted = [...sectors].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
   const next = (sorted.at(-1)?.sort_order ?? 0) + 10;
   return (
@@ -715,7 +728,7 @@ function SectorsTab({ sectors, employees }: { sectors: SectorInfo[]; employees: 
           <li key={s.id}>
             <button type="button" disabled={!canEdit} onClick={() => setEditing(s)} className={cn("flex w-full items-center justify-between px-4 py-3 text-left hover:bg-secondary/50", !s.active && "opacity-50")}>
               <span className="font-semibold">{s.name}</span>
-              <span className="text-sm text-muted-foreground">{t("fe.sectorPeople", { count: count(s.id) })}</span>
+              <span className="text-sm text-muted-foreground">{t("fe.sectorPeople", { count: count(s.id) })}{s.min_present ? ` · ${t("fe.minShort", { n: s.min_present })}` : ""}</span>
             </button>
           </li>
         ))}
@@ -727,6 +740,7 @@ function SectorsTab({ sectors, employees }: { sectors: SectorInfo[]; employees: 
             <div className="grid gap-3">
               <Field label={t("fe.name")}><Input value={editing.name} maxLength={60} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="Abbigliamento / E-commerce" /></Field>
               <Field label={t("fe.sortOrder")} hint={t("fe.sortOrderHint")}><Input type="number" value={editing.sort_order} onChange={(e) => setEditing({ ...editing, sort_order: Number(e.target.value) || 0 })} /></Field>
+              <Field label={t("fe.minPresent")} hint={t("fe.minPresentHint", { count: active(editing.id) })}><Input type="number" min={1} value={editing.min_present ?? ""} placeholder="—" onChange={(e) => setEditing({ ...editing, min_present: Math.max(0, Math.floor(Number(e.target.value))) || null })} /></Field>
               {!editing.isNew && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editing.active} onChange={(e) => setEditing({ ...editing, active: e.target.checked })} />{t("fe.sectorActive")}</label>}
             </div>
             <DialogFooter className="gap-2 sm:justify-between">

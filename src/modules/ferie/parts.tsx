@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { addDays, leaveHours, sectorNamer, todayRome, workingDays, type DayPart, type LeaveStatus, type SectorInfo } from "./logic";
+import { addDays, leaveHours, sectorNamer, todayRome, workingDays, type AgendaEvent, type DayPart, type LeaveStatus, type SectorInfo } from "./logic";
 
 /* Peças usadas pela página do escritório e pelo link pessoal. */
 
@@ -12,6 +12,10 @@ const SectorsContext = createContext<SectorInfo[]>([]);
 export const SectorsProvider = SectorsContext.Provider;
 export const useSectors = () => useContext(SectorsContext);
 export const useSectorName = () => sectorNamer(useContext(SectorsContext));
+
+/** Agenda, para descontar os dias com a empresa fechada. */
+const EventsContext = createContext<AgendaEvent[]>([]);
+export const EventsProvider = EventsContext.Provider;
 
 /** Quem só vê (nível "view" no painel Accessi) não aprova nem muda nada. */
 const CanEditContext = createContext(false);
@@ -82,13 +86,15 @@ export function PartPicker({ value, singleDay, onChange, hours, onHours }: {
 }
 
 /** "3 giorni lavorativi", "Mattina · mezza giornata" ou "Pomeriggio · 2 ore di permesso". */
-export function useDuration() {
+export function useDuration(own?: AgendaEvent[]) {
+  const shared = useContext(EventsContext);
+  const events = own ?? shared;
   const { t } = useTranslation();
   return (l: { start_date: string; end_date: string; part: DayPart; hours?: number | string | null }) => {
     const h = leaveHours(l);
     if (h) return `${t(`fe.part.${l.part}`)} · ${t("fe.permitHours", { count: h, n: String(h).replace(".", ",") })}`;
     if (l.part !== "full") return `${t(`fe.part.${l.part}`)} · ${t("fe.halfDay")}`;
-    return t("fe.workingDays", { count: workingDays(l) });
+    return t("fe.workingDays", { count: workingDays(l, events) });
   };
 }
 

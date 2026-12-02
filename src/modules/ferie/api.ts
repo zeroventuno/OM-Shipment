@@ -53,7 +53,7 @@ export const listSectors = async () =>
   check(await db().from("sectors").select("*").order("sort_order").order("name")) as SectorInfo[];
 
 export async function saveSector(s: SectorInfo, isNew: boolean) {
-  const row = { name: s.name.trim(), sort_order: s.sort_order, active: s.active };
+  const row = { name: s.name.trim(), sort_order: s.sort_order, active: s.active, min_present: s.min_present || null };
   check(await (isNew ? db().from("sectors").insert({ id: s.id, ...row }) : db().from("sectors").update(row).eq("id", s.id)));
 }
 
@@ -130,14 +130,16 @@ export async function addLeave(l: { employee_id: string; start_date: string; end
 }
 
 export async function saveEvent(e: Omit<StaffEvent, "id"> & { id?: string }) {
+  const closure = e.kind === "closure"; // sempre o dia inteiro e a empresa toda
   const { data: { user } } = await db().auth.getUser();
   const row = {
     kind: e.kind, title: e.title.trim(), start_date: e.start_date, end_date: e.end_date,
-    start_time: e.start_time || null, end_time: e.end_time || null,
+    start_time: closure ? null : e.start_time || null, end_time: closure ? null : e.end_time || null,
     sector: e.kind === "block" || e.kind === "meeting" ? e.sector || null : null,
-    employee_ids: e.kind === "block" || e.kind === "van" ? [] : e.employee_ids,
+    employee_ids: closure || e.kind === "block" || e.kind === "van" ? [] : e.employee_ids,
     van_id: e.kind === "van" ? e.van_id || null : null,
     notes: e.notes?.trim() || null,
+    deducts_leave: closure && !!e.deducts_leave,
   };
   const q = e.id ? db().from("agenda_events").update(row).eq("id", e.id)
     : db().from("agenda_events").insert({ ...row, created_by: user?.id ?? null });
@@ -188,5 +190,9 @@ export const ferieFormAnswer = (token: string, id: string, accept: boolean) =>
 export const ferieFormEvent = (token: string, r: { kind: string; title: string; start_date: string; end_date: string; start_time: string; end_time: string; van_id: string; notes: string; employee_ids?: string[] }) =>
   rpc<{ id: string }>("ferie_form_event", { token, request: r });
 export const ferieFormEventCancel = (token: string, id: string) => rpc("ferie_form_event_cancel", { token, event_id: id });
+
+/** Link secreto do calendário (Google/Apple) de quem chama. */
+export const ferieCalendarToken = (form_token: string | undefined, renew: boolean) =>
+  rpc<string>("ferie_calendar_token", { form_token: form_token ?? null, renew });
 
 export const ferieLink = (token: string) => `${window.location.origin}/ferie/${token}`;

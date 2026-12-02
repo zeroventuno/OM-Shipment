@@ -9,7 +9,7 @@ import { hubAgentStats, hubAgentsDashboard, yearChoices } from "@/modules/agents
 import { AgentsBoard } from "@/modules/agents/AgentsPage";
 import type { FormData } from "./api";
 import { Section, StatusChip, useDuration } from "./parts";
-import { addDays, sectorsOf, todayRome, workingDays, type AgendaEvent, type LeaveStatus } from "./logic";
+import { addDays, closureDays, sectorsOf, todayRome, workingDays, type AgendaEvent, type LeaveStatus } from "./logic";
 
 /*
  * Aba "Agenda" do link pessoal: o resumo da pessoa. Os próximos compromissos
@@ -23,7 +23,7 @@ type Row = { id: string; start: string; end: string; time?: string; label: strin
 
 export function HubAgenda({ token, d, onOpenFerie }: { token: string; d: FormData; onOpenFerie: () => void }) {
   const { t, i18n } = useTranslation();
-  const duration = useDuration();
+  const duration = useDuration(d.events);
   const today = todayRome();
   const until = addDays(today, AHEAD_DAYS);
   const meId = d.me.id;
@@ -33,7 +33,7 @@ export function HubAgenda({ token, d, onOpenFerie }: { token: string; d: FormDat
   const fmt = (x: string) => new Date(`${x}T12:00:00`).toLocaleDateString(i18n.language, { weekday: "short", day: "2-digit", month: "short" });
 
   const concerns = (ev: AgendaEvent & { mine?: boolean }) =>
-    ev.mine || ev.employee_ids.includes(meId)
+    ev.mine || ev.kind === "closure" || ev.employee_ids.includes(meId)
     || ((ev.kind === "block" || ev.kind === "meeting") && (!ev.sector || mySectors.includes(ev.sector)));
 
   const rows: Row[] = [
@@ -56,7 +56,7 @@ export function HubAgenda({ token, d, onOpenFerie }: { token: string; d: FormDat
   const pending = d.requests.filter((r) => r.status === "pending").length;
   const proposed = d.requests.filter((r) => r.status === "proposed").length;
   const approvedDays = d.requests.filter((r) => r.status === "approved" && r.start_date.startsWith(String(year)))
-    .reduce((sum, r) => sum + (r.part === "full" ? workingDays(r) : 0.5), 0);
+    .reduce((sum, r) => sum + workingDays(r, d.events), closureDays(d.events, String(year)));
 
   return (
     <div className="flex flex-col gap-6">

@@ -2,7 +2,9 @@
  * Regras do controle de férias, sem React nem banco: setores, dias, quem está
  * fora em cada dia e os conflitos dentro de um setor.
  *
- * Conflito: duas ou mais pessoas de um mesmo setor fora no mesmo dia. Uma
+ * Conflito: duas ou mais pessoas de um mesmo setor fora no mesmo dia, ou, se o
+ * setor tem um mínimo, menos gente presente que o mínimo. Fim de semana, feriado
+ * e dia com a empresa fechada não contam. Uma
  * pessoa conta no setor principal e no secundário. Férias negadas ou
  * canceladas não contam; pendentes e com outra data sugerida contam (é aí que
  * o aviso ajuda a decidir). Viagens de trabalho e reuniões externas também
@@ -17,6 +19,8 @@ export interface SectorInfo {
   name: string;
   sort_order: number;
   active: boolean;
+  /** mínimo de pessoas presentes; vazio = conflito com duas fora */
+  min_present?: number | null;
 }
 
 /** Setores na ordem do cadastro, mais os que só aparecem nos funcionários. */
@@ -41,8 +45,8 @@ export function sectorId(name: string, taken: Sector[]): Sector {
 
 export type LeaveStatus = "pending" | "approved" | "rejected" | "proposed" | "cancelled";
 export type DayPart = "full" | "am" | "pm";
-export type EventKind = "block" | "meeting" | "travel" | "external" | "van";
-export const EVENT_KINDS: EventKind[] = ["block", "meeting", "travel", "external", "van"];
+export type EventKind = "block" | "meeting" | "travel" | "external" | "van" | "closure";
+export const EVENT_KINDS: EventKind[] = ["block", "closure", "meeting", "travel", "external", "van"];
 
 export interface Employee {
   id: string;
@@ -81,6 +85,8 @@ export interface AgendaEvent {
   booked_by?: string | null;
   /** reserva de furgão criada junto com uma trasferta */
   parent_id?: string | null;
+  /** empresa fechada: o dia desconta das férias de todos */
+  deducts_leave?: boolean | null;
 }
 
 /** Como os nomes aparecem: "Mario Rossi" ou "Rossi Mario" (mais comum na Itália). */
@@ -117,16 +123,54 @@ export const overlaps = (aStart: string, aEnd: string, bStart: string, bEnd: str
 export const weekday = (iso: string) => new Date(toUtc(iso)).getUTCDay();
 export const isWeekend = (iso: string) => [0, 6].includes(weekday(iso));
 
+/** Domingo de Páscoa (calendário gregoriano). */
+function easter(year: number): string {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return isoFromUtc(Date.UTC(year, Math.floor(n / 31) - 1, (n % 31) + 1));
+}
+
+const FIXED_HOLIDAYS: Record<string, string> = {
+  "01-01": "newYear", "01-06": "epiphany", "04-25": "liberation", "05-01": "labour", "06-02": "republic", "08-15": "assumption",
+  "10-04": "sanFrancesco", "11-01": "allSaints", "12-08": "immacolata", "12-25": "christmas", "12-26": "santoStefano",
+};
+
+/** Feriado nacional italiano: chave do nome (fe.holiday.*) ou null. */
+export function holidayKey(iso: string): string | null {
+  const year = +iso.slice(0, 4), key = FIXED_HOLIDAYS[iso.slice(5)];
+  // San Francesco voltou a ser feriado em 2026
+  if (key && !(key === "sanFrancesco" && year < 2026)) return key;
+  const e = easter(year);
+  return iso === e ? "easter" : iso === addDays(e, 1) ? "easterMonday" : null;
+}
+
+type ClosureEvent = Pick<AgendaEvent, "kind" | "start_date" | "end_date" | "deducts_leave">;
+export const closureOn = <E extends ClosureEvent>(iso: string, events: E[]) =>
+  events.find((ev) => ev.kind === "closure" && iso >= ev.start_date && iso <= ev.end_date);
+
+/** Dia em que ninguém trabalha: fim de semana, feriado ou empresa fechada. */
+export const isDayOff = (iso: string, events: ClosureEvent[] = []) => isWeekend(iso) || !!holidayKey(iso) || !!closureOn(iso, events);
+
+/** Dias de fechamento do ano que descontam das férias de todos. */
+export function closureDays(events: ClosureEvent[], year: string): number {
+  const days = new Set<string>();
+  for (const ev of events) if (ev.kind === "closure" && ev.deducts_leave) for (const d of dayRange(ev.start_date, ev.end_date)) if (d.startsWith(year) && !isDayOff(d)) days.add(d);
+  return days.size;
+}
+
 export function dayRange(start: string, end: string): string[] {
   const out: string[] = [];
   for (let d = start; d <= end; d = addDays(d, 1)) out.push(d);
   return out;
 }
 
-/** Dias úteis (seg–sex) de um pedido; meio dia vale 0,5; permesso por horas não conta dia. */
-export function workingDays(l: Pick<Leave, "start_date" | "end_date" | "part"> & { hours?: number | string | null }): number {
+/** Dias úteis de um pedido (sem fim de semana, feriado nem empresa fechada); meio dia vale 0,5; permesso por horas não conta dia. */
+export function workingDays(l: Pick<Leave, "start_date" | "end_date" | "part"> & { hours?: number | string | null }, events: ClosureEvent[] = []): number {
   if (leaveHours(l)) return 0;
-  const n = dayRange(l.start_date, l.end_date).filter((d) => !isWeekend(d)).length;
+  const n = dayRange(l.start_date, l.end_date).filter((d) => !isDayOff(d, events)).length;
   return l.part === "full" ? n : n * 0.5;
 }
 
@@ -188,21 +232,34 @@ export interface ConflictPeer {
   source: Absence["source"];
 }
 
+/** O que muda o conflito: mínimo de cada setor e dias com a empresa fechada. */
+export interface DayRules { sectors?: SectorInfo[]; events?: AgendaEvent[] }
+
+const PROBE = "__pedido__";
+/** As ausências como ficam se este período for aprovado. */
+const withPeriod = (person: Employee, start: string, end: string, all: Absence[], ignoreRef?: string): Absence[] => [
+  ...all.filter((a) => !ignoreRef || a.ref !== ignoreRef),
+  { employee_id: person.id, start_date: start, end_date: end, source: "leave", ref: PROBE },
+];
+
 /**
  * Com quem um período de uma pessoa bate: outras pessoas que dividem algum
- * setor com ela e estão fora em algum desses dias.
+ * setor com ela e estão fora em algum dia de conflito.
  */
 export function conflictsFor(
-  person: Employee, start: string, end: string, employees: Employee[], all: Absence[], ignoreRef?: string,
+  person: Employee, start: string, end: string, employees: Employee[], all: Absence[], ignoreRef?: string, rules: DayRules = {},
 ): ConflictPeer[] {
   const mine = sectorsOf(person);
+  const team = employees.some((e) => e.id === person.id) ? employees : [...employees, person];
+  const conflicts = sectorConflictDays(team, withPeriod(person, start, end, all, ignoreRef), start, end, rules);
   const out: ConflictPeer[] = [];
   const seen = new Set<string>();
   for (const a of all) {
     if (a.employee_id === person.id || a.ref === ignoreRef || !overlaps(start, end, a.start_date, a.end_date)) continue;
     const other = employees.find((e) => e.id === a.employee_id);
     if (!other) continue;
-    const shared = mine.find((s) => sectorsOf(other).includes(s));
+    const shared = mine.find((s) => sectorsOf(other).includes(s)
+      && [...(conflicts.get(s) ?? [])].some((d) => d >= a.start_date && d <= a.end_date));
     if (!shared) continue;
     const key = `${other.id}:${a.ref}`;
     if (seen.has(key)) continue;
@@ -216,25 +273,53 @@ export function conflictsFor(
   return out.sort((x, y) => x.start_date.localeCompare(y.start_date) || x.employee.name.localeCompare(y.employee.name));
 }
 
-/** Para cada setor, os dias (dentro da janela) com duas ou mais pessoas fora. */
+export interface Shortage { sector: Sector; min: number; present: number }
+
+/** Setores da pessoa que ficam abaixo do mínimo no período (o pior dia de cada um). */
+export function shortages(
+  person: Employee, start: string, end: string, employees: Employee[], all: Absence[], ignoreRef?: string, rules: DayRules = {},
+): Shortage[] {
+  const team = employees.some((e) => e.id === person.id) ? employees : [...employees, person];
+  const out: Shortage[] = [];
+  for (const sector of sectorsOf(person)) {
+    const min = minOf(sector, rules);
+    if (!min) continue;
+    const members = sectorMemberIds(sector, team);
+    const worst = Math.max(0, ...awayPerDay(members, withPeriod(person, start, end, all, ignoreRef), start, end, rules).values());
+    const present = members.size - worst;
+    if (worst > 0 && present < min) out.push({ sector, min, present });
+  }
+  return out;
+}
+
+const minOf = (sector: Sector, rules: DayRules) => rules.sectors?.find((s) => s.id === sector)?.min_present || null;
+const sectorMemberIds = (sector: Sector, employees: Employee[]) =>
+  new Set(employees.filter((e) => sectorsOf(e).includes(sector)).map((e) => e.id));
+
+/** Quantas pessoas do grupo estão fora em cada dia útil. */
+function awayPerDay(members: Set<string>, all: Absence[], from: string, to: string, rules: DayRules): Map<string, number> {
+  const perDay = new Map<string, Set<string>>();
+  for (const a of all) {
+    if (!members.has(a.employee_id) || !overlaps(a.start_date, a.end_date, from, to)) continue;
+    for (const d of dayRange(a.start_date < from ? from : a.start_date, a.end_date > to ? to : a.end_date)) {
+      if (isDayOff(d, rules.events)) continue;
+      if (!perDay.has(d)) perDay.set(d, new Set());
+      perDay.get(d)!.add(a.employee_id);
+    }
+  }
+  return new Map([...perDay].map(([d, ids]) => [d, ids.size]));
+}
+
+/** Para cada setor, os dias (dentro da janela) com conflito. */
 export function sectorConflictDays(
-  employees: Employee[], all: Absence[], from: string, to: string,
+  employees: Employee[], all: Absence[], from: string, to: string, rules: DayRules = {},
 ): Map<Sector, Set<string>> {
   const result = new Map<Sector, Set<string>>();
   for (const sector of new Set(employees.flatMap(sectorsOf))) {
-    const members = new Set(employees.filter((e) => sectorsOf(e).includes(sector)).map((e) => e.id));
-    const perDay = new Map<string, Set<string>>();
-    for (const a of all) {
-      if (!members.has(a.employee_id) || !overlaps(a.start_date, a.end_date, from, to)) continue;
-      const s = a.start_date < from ? from : a.start_date;
-      const e = a.end_date > to ? to : a.end_date;
-      for (const d of dayRange(s, e)) {
-        if (isWeekend(d)) continue;
-        if (!perDay.has(d)) perDay.set(d, new Set());
-        perDay.get(d)!.add(a.employee_id);
-      }
-    }
-    const days = new Set([...perDay].filter(([, ids]) => ids.size >= 2).map(([d]) => d));
+    const members = sectorMemberIds(sector, employees);
+    const min = minOf(sector, rules);
+    const days = new Set([...awayPerDay(members, all, from, to, rules)]
+      .filter(([, away]) => (min ? members.size - away < min : away >= 2)).map(([d]) => d));
     if (days.size) result.set(sector, days);
   }
   return result;
@@ -261,13 +346,14 @@ export function vanClashes(events: AgendaEvent[]): Set<string> {
 }
 
 /** Problema no pedido do formulário (chave de tradução) ou null. */
-export function validateLeave(d: { start_date: string; end_date: string; part: DayPart; hours?: string }, today: string): string | null {
+export function validateLeave(d: { start_date: string; end_date: string; part: DayPart; hours?: string }, today: string, events: ClosureEvent[] = []): string | null {
   if (!d.start_date || !d.end_date) return "fe.err.dates";
   if (d.end_date < d.start_date) return "fe.err.order";
   if (d.start_date < today) return "fe.err.past";
   if (daysBetween(d.start_date, d.end_date) > 60) return "fe.err.long";
   if (d.part !== "full" && d.start_date !== d.end_date) return "fe.err.half";
   if (d.part !== "full" && Number.isNaN(parseHours(d.hours ?? ""))) return "fe.err.hours";
+  if (dayRange(d.start_date, d.end_date).every((x) => isDayOff(x, events))) return "fe.err.dayOff";
   return null;
 }
 
@@ -278,9 +364,9 @@ export function newLinkToken(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** Hoje em Roma, "AAAA-MM-DD". */
 /** O que a pessoa pode cancelar sozinha pelo link (o banco confere de novo). */
 export const canSelfCancel = (l: Pick<Leave, "status" | "start_date">, today: string) =>
   l.status === "pending" || l.status === "proposed" || (l.status === "approved" && l.start_date >= today);
 
+/** Hoje em Roma, "AAAA-MM-DD". */
 export const todayRome = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());

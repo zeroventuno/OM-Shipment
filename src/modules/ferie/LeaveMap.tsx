@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSectorName, useSectors } from "./parts";
 import {
-  absences, addDays, orderedSectors, dayRange, daysBetween, isActive, isWeekend, sectorConflictDays, vanClashes,
+  absences, addDays, orderedSectors, dayRange, closureOn, daysBetween, holidayKey, isActive, isDayOff, sectorConflictDays, vanClashes,
   type AgendaEvent, type Employee, type Leave, type Sector,
 } from "./logic";
 
@@ -52,9 +52,13 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
   const width = days * DAY_W;
   const dates = useMemo(() => dayRange(from, to), [from, to]);
   const all = useMemo(() => absences(leaves, events), [leaves, events]);
-  const conflictDays = useMemo(() => sectorConflictDays(employees, all, from, to), [employees, all, from, to]);
+  const conflictDays = useMemo(() => sectorConflictDays(employees, all, from, to, { sectors: sectorList, events }), [employees, all, from, to, sectorList, events]);
   const clashes = useMemo(() => vanClashes(events), [events]);
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.name ?? "";
+
+  // nome do dia parado (feriado ou empresa fechada), para o cabeçalho e a lista embaixo
+  const offName = (x: string) => { const k = holidayKey(x); return k ? t(`fe.holiday.${k}`) : closureOn(x, events)?.title; };
+  const holidays = dates.filter((x) => holidayKey(x));
 
   const months = useMemo(() => {
     const out: { label: string; days: number }[] = [];
@@ -84,7 +88,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
   const eventBar = (ev: AgendaEvent, clash = false): Bar => ({
     key: `e${ev.id}`, start: ev.start_date, end: ev.end_date, label: ev.title,
     title: `${t(`fe.kind.${ev.kind}`)} · ${ev.title} · ${span(ev.start_date, ev.end_date)}${ev.start_time ? ` · ${ev.start_time.slice(0, 5)}` : ""}`,
-    style: ev.kind === "block"
+    style: ev.kind === "closure" ? { backgroundColor: "hsl(var(--foreground) / .3)", color: "hsl(var(--foreground))" } : ev.kind === "block"
       ? { backgroundImage: "repeating-linear-gradient(135deg, hsl(var(--destructive) / .85) 0 5px, hsl(var(--destructive) / .65) 5px 10px)", color: "white" }
       : ev.kind === "meeting" ? { backgroundColor: "hsl(var(--foreground))", color: "white" }
         : ev.kind === "van" ? { backgroundColor: clash ? "hsl(var(--destructive))" : "hsl(var(--primary-variant))", color: "white" }
@@ -97,15 +101,15 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
     ...events.filter((ev) => ev.kind !== "van" && ev.kind !== "block" && ev.employee_ids.includes(e.id)).map((ev) => eventBar(ev)),
   ];
 
-  const companyEvents = events.filter((ev) => (ev.kind === "block" || ev.kind === "meeting") && !ev.sector && ev.employee_ids.length === 0);
+  const companyEvents = events.filter((ev) => (ev.kind === "block" || ev.kind === "meeting" || ev.kind === "closure") && !ev.sector && ev.employee_ids.length === 0);
   const nameCell = "sticky left-0 z-10 shrink-0 border-r border-border bg-card";
   const toggle = (k: string) => setClosed((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   const Track = ({ bars, conflicts }: { bars: Bar[]; conflicts?: Set<string> }) => (
     <div className="relative h-full min-h-9 shrink-0" style={{ width, backgroundImage: grid }}>
-      {dates.map((d, i) => (isWeekend(d) || d === today || conflicts?.has(d)) && (
+      {dates.map((d, i) => (isDayOff(d, events) || d === today || conflicts?.has(d)) && (
         <div key={d} aria-hidden="true" className={cn("absolute inset-y-0",
-          conflicts?.has(d) ? "bg-destructive/25" : d === today ? "bg-foreground/10" : "bg-foreground/[0.04]")}
+          conflicts?.has(d) ? "bg-destructive/25" : d === today ? "bg-foreground/10" : holidayKey(d) || closureOn(d, events) ? "bg-foreground/[0.12]" : "bg-foreground/[0.04]")}
           style={{ left: i * DAY_W, width: DAY_W }} />
       ))}
       {bars.filter((b) => b.end >= from && b.start <= to).map((b) => {
@@ -155,6 +159,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
         <Legend style={{ backgroundColor: "hsl(var(--foreground))" }}>{t("fe.kind.meeting")}</Legend>
         <Legend style={{ backgroundColor: "hsl(var(--muted-foreground))" }}>{t("fe.legend.away")}</Legend>
         <Legend className="bg-destructive/25">{t("fe.legend.conflict")}</Legend>
+        <Legend className="bg-foreground/[0.15]">{t("fe.legend.off")}</Legend>
       </div>
       <div ref={scroller} className="overflow-x-auto rounded-lg border border-border bg-card [--map-name:200px] max-sm:[--map-name:104px]">
         <div className="min-w-max">
@@ -173,8 +178,8 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
             <div className={nameCell} style={{ width: "var(--map-name)" }} />
             <div className="flex shrink-0" style={{ width }}>
               {dates.map((d) => (
-                <div key={d} className={cn("border-r border-border/60 py-1 text-center text-[10px] tabular-nums",
-                  d === today ? "bg-foreground text-background font-bold" : isWeekend(d) ? "text-muted-foreground/60" : "text-muted-foreground")} style={{ width: DAY_W }}>
+                <div key={d} title={offName(d)} className={cn("border-r border-border/60 py-1 text-center text-[10px] tabular-nums",
+                  d === today ? "bg-foreground text-background font-bold" : offName(d) ? "bg-foreground/[0.12] font-bold text-destructive" : isDayOff(d) ? "text-muted-foreground/60" : "text-muted-foreground")} style={{ width: DAY_W }}>
                   {+d.slice(8, 10)}
                 </div>
               ))}
@@ -218,6 +223,9 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
           )}
         </div>
       </div>
+      {holidays.length > 0 && (
+        <p className="text-xs text-muted-foreground"><span className="font-semibold">{t("fe.holidays")}:</span> {holidays.map((x) => `${fmt(x)} ${offName(x)}`).join(" · ")}</p>
+      )}
     </div>
   );
 }

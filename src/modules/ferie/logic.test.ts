@@ -68,7 +68,7 @@ describe("bloqueios e furgões", () => {
 
 describe("pedido", () => {
   it("conta dias úteis e meio dia", () => {
-    expect(workingDays({ start_date: "2026-12-07", end_date: "2026-12-13", part: "full" })).toBe(5);
+    expect(workingDays({ start_date: "2026-12-07", end_date: "2026-12-13", part: "full" })).toBe(4); // 8/12 é feriado
     expect(workingDays({ start_date: "2026-12-07", end_date: "2026-12-07", part: "am" })).toBe(0.5);
   });
 

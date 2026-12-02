@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/modules/customers/fields";
+import { CalendarLink } from "./CalendarLink";
 import { LeaveMap } from "./LeaveMap";
 import { InstallHint } from "@/components/InstallHint";
 import { AgendaForm, MyAgenda, type AgendaMode } from "./FormAgenda";
 import { cn } from "@/lib/utils";
 import { MonthNav, PartPicker, Section, SectorsProvider, StatusChip, useDuration, useMonthWindow } from "./parts";
 import { ferieFormAnswer, ferieFormCancel, ferieFormData, ferieFormSubmit, type FormRequest } from "./api";
-import { canSelfCancel, absences, blockingEvent, conflictsFor, displayName, parseHours, sectorNamer, todayRome, validateLeave, type DayPart } from "./logic";
+import { shortages, canSelfCancel, absences, blockingEvent, conflictsFor, displayName, parseHours, sectorNamer, todayRome, validateLeave, type DayPart } from "./logic";
 import { LIVE } from "@/lib/live";
 import { HubAgenda } from "./HubAgenda";
 import { HUB_SECTIONS, HubLogistics, HubMyRequests, HubNav, HubService, type HubSection } from "./Hub";
@@ -49,7 +50,7 @@ export default function FerieFormPage() {
   const section: HubSection = HUB_SECTIONS.includes(params.get("s") as HubSection) ? (params.get("s") as HubSection) : "agenda";
   const goTo = (s: HubSection) => setParams(s === "agenda" ? {} : { s }, { replace: true });
   const win = useMonthWindow(2);
-  const duration = useDuration();
+  const duration = useDuration(data.data?.events);
   const today = todayRome();
 
   useEffect(() => { document.title = `OM Service – ${t(`hub.s.${section}`)}`; }, [t, section]);
@@ -72,7 +73,8 @@ export default function FerieFormPage() {
     const d = data.data;
     if (!d || !draft.start_date || !draft.end_date || draft.end_date < draft.start_date) return null;
     return {
-      peers: conflictsFor(d.me, draft.start_date, draft.end_date, d.employees, absences(d.leaves, d.events)),
+      peers: conflictsFor(d.me, draft.start_date, draft.end_date, d.employees, absences(d.leaves, d.events), undefined, d),
+      short: shortages(d.me, draft.start_date, draft.end_date, d.employees, absences(d.leaves, d.events), undefined, d),
       block: blockingEvent(d.me, draft.start_date, draft.end_date, d.events),
       duration: duration({ ...draft, hours: draft.part === "full" ? null : parseHours(draft.hours) || null }),
     };
@@ -80,7 +82,7 @@ export default function FerieFormPage() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const problem = validateLeave(draft, today) ?? (preview?.block ? "fe.err.blocked" : null);
+    const problem = validateLeave(draft, today, data.data?.events) ?? (preview?.block ? "fe.err.blocked" : null);
     setError(problem ? t(problem) : "");
     setSent(false);
     if (!problem) submit.mutate();
@@ -176,6 +178,7 @@ export default function FerieFormPage() {
                   <p className="flex items-center gap-1.5 font-semibold text-destructive"><AlertTriangle className="h-4 w-4" />
                     {t("fe.blockedBy", { title: preview.block.title, dates: span(preview.block.start_date, preview.block.end_date) })}</p>
                 )}
+                {preview.short.map((x) => <p key={x.sector} className="text-xs font-semibold">{t("fe.shortage", { sector: sn(x.sector), present: x.present, min: x.min })}</p>)}
                 {preview.peers.length > 0 && (
                   <div className="rounded-md border border-border bg-secondary/50 px-3 py-2 text-xs">
                     <p className="font-semibold">{t("fe.form.alsoAway")}</p>
@@ -227,7 +230,7 @@ export default function FerieFormPage() {
         </Section>
 
         <Section title={t("fe.form.team")}>
-          <MonthNav win={win} />
+          <div className="flex flex-wrap items-center justify-between gap-2"><MonthNav win={win} /><CalendarLink formToken={token} /></div>
           <LeaveMap from={win.first} days={win.days} today={win.today} employees={d.employees} leaves={d.leaves} events={d.events} vans={d.vans ?? []} meId={d.me.id} />
         </Section>
         </>)}
