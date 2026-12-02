@@ -244,16 +244,54 @@ export function socialSummary(readings: SocialReading[], year: number): SocialSu
   };
 }
 
+/* -------------------------------------------------------------- biciclette */
+
+/** Bici em prestito (migration 20261202150000_team_bikes). Só team_cost entra nos custos, no ano da entrega. */
+export interface TeamBike {
+  id: string; athlete_id: string; model: string; serial: string | null; size: string | null; delivered_on: string; returned_on: string | null;
+  bike_value: number | null; team_cost: number; notes: string | null; created_at: string;
+}
+export type BikeInput = Omit<TeamBike, "id" | "created_at">;
+
+/** Todas as bicis (ou as de um atleta): um prestito atravessa os anos. */
+export async function listBikes(athleteId?: string): Promise<TeamBike[]> {
+  let q = db().from("team_bikes").select("*").order("delivered_on", { ascending: false });
+  if (athleteId) q = q.eq("athlete_id", athleteId);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as TeamBike[]).map((b) => ({ ...b, bike_value: b.bike_value == null ? null : num(b.bike_value), team_cost: num(b.team_cost) }));
+}
+
+export async function saveBike(input: BikeInput, id?: string): Promise<void> {
+  const { error } = id ? await db().from("team_bikes").update(input).eq("id", id) : await db().from("team_bikes").insert(input);
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteBike(id: string) {
+  const { error } = await db().from("team_bikes").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+export const bikesOfYear = (bikes: TeamBike[], year: number) => bikes.filter((b) => b.delivered_on.startsWith(String(year)));
+
+/** Valor digitado: 4.500 e 4.500,50 (italiano), 4500.50 e 4500,5. null = vazio, NaN = não é número. */
+export function parseMoney(v: string): number | null {
+  const s = v.replace(/[€\s]/g, "");
+  if (!s) return null;
+  const clean = /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) ? s.replace(/\./g, "") : s;
+  return /^\d+([.,]\d{1,2})?$/.test(clean) ? Number(clean.replace(",", ".")) : NaN;
+}
+
 /* ------------------------------------------------------------------ resumo */
 
 export interface AthleteSummary {
   athlete: Athlete; n: number; parts: number; labor: number; other: number; workshop: number;
-  races: number; raceCost: number; wins: number; podiums: number; total: number; last: string | null;
+  bikeCost: number; races: number; raceCost: number; wins: number; podiums: number; total: number; last: string | null;
 }
 
-export function summarize(athletes: Athlete[], costs: TeamCost[], races: Race[] = []): AthleteSummary[] {
+export function summarize(athletes: Athlete[], costs: TeamCost[], races: Race[] = [], bikes: TeamBike[] = []): AthleteSummary[] {
   const by = new Map(athletes.map((a) => [a.id, {
-    athlete: a, n: 0, parts: 0, labor: 0, other: 0, workshop: 0, races: 0, raceCost: 0, wins: 0, podiums: 0, total: 0, last: null as string | null,
+    athlete: a, n: 0, parts: 0, labor: 0, other: 0, workshop: 0, bikeCost: 0, races: 0, raceCost: 0, wins: 0, podiums: 0, total: 0, last: null as string | null,
   }]));
   for (const c of costs) {
     const s = by.get(c.athlete_id);
@@ -275,9 +313,15 @@ export function summarize(athletes: Athlete[], costs: TeamCost[], races: Race[] 
     s.raceCost += r.total;
     s.total += r.total;
   }
+  for (const b of bikes) {
+    const s = by.get(b.athlete_id);
+    if (!s) continue;
+    s.bikeCost += b.team_cost;
+    s.total += b.team_cost;
+  }
   return [...by.values()].map((s) => ({
     ...s, parts: round2(s.parts), labor: round2(s.labor), other: round2(s.other), workshop: round2(s.workshop),
-    raceCost: round2(s.raceCost), total: round2(s.total),
+    bikeCost: round2(s.bikeCost), raceCost: round2(s.raceCost), total: round2(s.total),
   }))
     .sort((a, b) => b.total - a.total || a.athlete.name.localeCompare(b.athlete.name));
 }

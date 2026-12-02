@@ -13,11 +13,11 @@ import { formatMoney } from "@/modules/requests/api";
 import { Tile } from "@/modules/agents/AgentNumbers";
 import { yearChoices } from "@/modules/agents/api";
 import {
-  TEAM_KEY, athleteKey, deleteAthlete, deleteCost, deleteRace, deleteSocial, getAthlete, laborTotal, listAthleteRaces, listCosts, listSocial,
+  TEAM_KEY, athleteKey, bikesOfYear, deleteAthlete, deleteBike, deleteCost, deleteRace, deleteSocial, getAthlete, laborTotal, listAthleteRaces, listBikes, listCosts, listSocial,
   RACE_COSTS, byYear, decideRace, omccLink, raceDone, raceStatus, setAthleteToken, socialRows, socialSummary, summarize,
-  type Athlete, type Race, type SocialReading, type TeamCost,
+  type Athlete, type Race, type SocialReading, type TeamBike, type TeamCost,
 } from "./api";
-import { AthleteDialog, CostDialog, RaceDialog, SELECT, SocialDialog } from "./dialogs";
+import { AthleteDialog, BikeDialog, CostDialog, RaceDialog, SELECT, SocialDialog } from "./dialogs";
 import { useTeamLevel } from "./useTeamLevel";
 import { shortDate } from "./TeamPage";
 
@@ -39,6 +39,9 @@ export default function AthletePage() {
   const races = useQuery({ queryKey: [...TEAM_KEY, "races", "all", id], queryFn: () => listAthleteRaces(id) });
   const yearRaces = (races.data ?? []).filter((r) => r.race_date.startsWith(String(year)));
   const social = useQuery({ queryKey: [...TEAM_KEY, "social", year, id], queryFn: () => listSocial(year, id) });
+  const bikes = useQuery({ queryKey: [...TEAM_KEY, "bikes", id], queryFn: () => listBikes(id) });
+  const [bikeOpen, setBikeOpen] = useState(false);
+  const [bike, setBike] = useState<TeamBike | undefined>();
   const [raceOpen, setRaceOpen] = useState(false);
   const [race, setRace] = useState<Race | undefined>();
   const [readingOpen, setReadingOpen] = useState(false);
@@ -54,15 +57,17 @@ export default function AthletePage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }),
   });
   const removeRace = useMutation({ mutationFn: deleteRace, onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }) });
+  const removeBike = useMutation({ mutationFn: deleteBike, onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }) });
   const removeReading = useMutation({ mutationFn: deleteSocial, onSuccess: () => qc.invalidateQueries({ queryKey: TEAM_KEY }) });
 
   if (athlete.isLoading) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin" /></div>;
   if (athlete.error || !athlete.data) return <p className="py-16 text-center text-destructive">{(athlete.error as Error)?.message}</p>;
   const a = athlete.data;
-  const s = summarize([a], costs.data ?? [], yearRaces)[0];
+  const s = summarize([a], costs.data ?? [], yearRaces, bikesOfYear(bikes.data ?? [], year))[0];
   const soc = socialSummary(social.data ?? [], year);
   const rows = socialRows(social.data ?? [], year).reverse();
   const openCost = (c?: TeamCost) => { setCost(c); setCostOpen(true); };
+  const openBike = (b?: TeamBike) => { setBike(b); setBikeOpen(true); };
   const openRace = (r?: Race) => { setRace(r); setRaceOpen(true); };
   const openReading = (r?: SocialReading) => { setReading(r); setReadingOpen(true); };
   const num = (x: number) => x.toLocaleString(lang === "pt" ? "pt-BR" : "it-IT");
@@ -95,12 +100,41 @@ export default function AthletePage() {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tile label={t("tm.kpi.total")} value={formatMoney(s.total, lang)}
-          hint={`${t("tm.workshop")} ${formatMoney(s.workshop, lang)} · ${t("tm.col.races")} ${formatMoney(s.raceCost, lang)}`} />
+          hint={`${t("tm.workshop")} ${formatMoney(s.workshop, lang)} · ${t("tm.bikes")} ${formatMoney(s.bikeCost, lang)} · ${t("tm.col.races")} ${formatMoney(s.raceCost, lang)}`} />
         <Tile label={t("tm.kpi.races")} value={String(s.races)} hint={`${t("tm.kpi.podiums")} ${s.podiums} · ${t("tm.kpi.wins", { count: s.wins })}`} />
         <Tile label={t("tm.kpi.followers")} value={soc.followers != null ? num(soc.followers) : "—"}
           hint={[soc.growth != null ? t("tm.kpi.growth", { n: signed(soc.growth) }) : null, soc.posts != null ? t("tm.kpi.postsYear", { n: soc.posts }) : null].filter(Boolean).join(" · ") || undefined} />
         <Tile label={t("tm.kpi.visits")} value={String(s.n)} hint={`${t("tm.kpi.parts")} ${formatMoney(s.parts, lang)} · ${t("tm.kpi.labor")} ${formatMoney(s.labor, lang)}`} />
       </div>
+
+      <section className="flex flex-col gap-3">
+        <SectionHead title={t("tm.bikes")} action={canEdit ? t("tm.addBike") : undefined} onAdd={() => openBike()} />
+        {bikes.isLoading ? <Loader2 className="h-5 w-5 animate-spin" />
+          : bikes.error ? <p className="text-sm text-destructive">{(bikes.error as Error).message}</p>
+          : !bikes.data?.length ? <Empty>{t("tm.noBikes")}</Empty>
+          : (
+            <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
+              {bikes.data.map((b) => (
+                <li key={b.id} className={cn("flex items-start gap-3 p-4 text-sm", b.returned_on && "text-muted-foreground")}>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{b.model}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {[b.size ? `${t("tm.bike.size")} ${b.size}` : null, b.serial ? `${t("tm.bike.serial")} ${b.serial}` : null,
+                        b.bike_value != null ? `${t("tm.bike.value")} ${formatMoney(b.bike_value, lang)}` : null, b.notes].filter(Boolean).join(" · ")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {`${t("tm.bike.from")} ${fullDate(b.delivered_on, lang)}`} · {b.returned_on ? `${t("tm.bike.back")} ${fullDate(b.returned_on, lang)}` : t("tm.bike.out")}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-start sm:gap-3">
+                    <span className={cn("tabular-nums sm:pt-1.5", b.team_cost && "font-semibold")}>{b.team_cost ? formatMoney(b.team_cost, lang) : "—"}</span>
+                    {canEdit && <RowActions onEdit={() => openBike(b)} onDelete={() => window.confirm(t("tm.confirmDeleteBike")) && removeBike.mutate(b.id)} />}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+      </section>
 
       <section className="flex flex-col gap-3">
         <SectionHead title={t("tm.races")} action={canEdit ? t("tm.addRace") : undefined} onAdd={() => openRace()} />
@@ -219,6 +253,7 @@ export default function AthletePage() {
 
       <AthleteDialog open={editing} onClose={() => setEditing(false)} athlete={a} />
       <CostDialog open={costOpen} onClose={() => setCostOpen(false)} athlete={a} cost={cost} />
+      <BikeDialog open={bikeOpen} onClose={() => setBikeOpen(false)} athlete={a} bike={bike} />
       <RaceDialog open={raceOpen} onClose={() => setRaceOpen(false)} athlete={a} race={race} />
       <SocialDialog open={readingOpen} onClose={() => setReadingOpen(false)} athlete={a} reading={reading} />
     </div>
@@ -235,6 +270,7 @@ function socialUrl(profile: string | null): string | null {
   return /^[\w.]{1,30}$/.test(handle) ? `https://www.instagram.com/${handle}/` : null;
 }
 
+const fullDate = (d: string, lang: string) => `${shortDate(d, lang)} ${d.slice(0, 4)}`;
 const daysBetween = (from: string, to: string) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000));
 
 function RACE_PARTS(r: Race, t: (k: string) => string, lang: string) {

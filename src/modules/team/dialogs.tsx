@@ -10,8 +10,8 @@ import { Field } from "@/modules/customers/fields";
 import { formatMoney } from "@/modules/requests/api";
 import { CustomerSearch } from "@/modules/shipments/components/shipments/CustomerSearch";
 import {
-  RACE_COSTS, TEAM_KEY, athleteTickets, laborTotal, lastLaborRate, partsTotal, saveAthlete, saveCost, saveRace, saveSocial,
-  type Athlete, type CostKind, type Part, type Race, type RaceCostKey, type SocialReading, type TeamCost,
+  RACE_COSTS, TEAM_KEY, athleteTickets, laborTotal, lastLaborRate, parseMoney, partsTotal, saveAthlete, saveBike, saveCost, saveRace, saveSocial,
+  type Athlete, type CostKind, type Part, type Race, type RaceCostKey, type SocialReading, type TeamBike, type TeamCost,
 } from "./api";
 
 export const SELECT = "flex h-11 w-full rounded-md border border-input bg-card px-3 text-sm";
@@ -200,6 +200,66 @@ export function CostDialog({ open, onClose, athlete, cost, ticketId }: {
             <span className="text-xs font-bold uppercase tracking-[0.12em]">{t("tm.total")}</span>
             <span className="text-xl font-semibold tabular-nums">{formatMoney(total, i18n.language)}</span>
           </div>
+          {error && <p role="alert" className="col-span-2 text-sm font-semibold text-destructive">{error}</p>}
+          <div className="col-span-2 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>{t("Cancel")}</Button>
+            <Button type="submit" disabled={save.isPending}>{save.isPending && <Loader2 className="animate-spin" />}{t("Save")}</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ------------------------------------------------------------------- bici */
+
+export function BikeDialog({ open, onClose, athlete, bike }: { open: boolean; onClose: () => void; athlete: Athlete; bike?: TeamBike }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [v, setV] = useState({ model: "", serial: "", size: "", delivered_on: "", returned_on: "", value: "", cost: "", notes: "" });
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    setError("");
+    setV({
+      model: bike?.model ?? "", serial: bike?.serial ?? "", size: bike?.size ?? "", delivered_on: bike?.delivered_on ?? today(),
+      returned_on: bike?.returned_on ?? "", value: bike?.bike_value != null ? String(bike.bike_value).replace(".", ",") : "", cost: str(bike?.team_cost ?? 0), notes: bike?.notes ?? "",
+    });
+  }, [open, bike]);
+  const save = useMutation({
+    mutationFn: () => saveBike({
+      athlete_id: athlete.id, model: v.model.trim(), serial: v.serial.trim() || null, size: v.size.trim() || null,
+      delivered_on: v.delivered_on, returned_on: v.returned_on || null, bike_value: parseMoney(v.value), team_cost: parseMoney(v.cost) ?? 0,
+      notes: v.notes.trim() || null,
+    }, bike?.id),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: TEAM_KEY }); onClose(); },
+    onError: (e: Error) => setError(e.message),
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!v.model.trim() || !v.delivered_on) return setError(t("tm.needBike"));
+    if (v.returned_on && v.returned_on < v.delivered_on) return setError(t("tm.bike.badDates"));
+    if ([v.value, v.cost].some((x) => Number.isNaN(parseMoney(x)))) return setError(t("tm.bike.badMoney"));
+    setError("");
+    save.mutate();
+  };
+  const set = (k: keyof typeof v, val: string) => setV((s) => ({ ...s, [k]: val }));
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{bike ? t("tm.editBike") : t("tm.addBike")}</DialogTitle>
+          <DialogDescription>{athlete.name}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="grid grid-cols-2 gap-4">
+          <div className="col-span-2"><Field label={`${t("tm.bike.model")} *`}><Input autoFocus={!bike} value={v.model} placeholder={t("tm.bike.modelPh")} onChange={(e) => set("model", e.target.value)} /></Field></div>
+          <div className="col-span-1"><Field label={t("tm.bike.serial")}><Input value={v.serial} onChange={(e) => set("serial", e.target.value)} /></Field></div>
+          <div className="col-span-1"><Field label={t("tm.bike.size")}><Input value={v.size} onChange={(e) => set("size", e.target.value)} /></Field></div>
+          <div className="col-span-2 sm:col-span-1"><Field label={`${t("tm.bike.delivered")} *`}><Input type="date" value={v.delivered_on} onChange={(e) => set("delivered_on", e.target.value)} /></Field></div>
+          <div className="col-span-2 sm:col-span-1"><Field label={t("tm.bike.returned")}><Input type="date" value={v.returned_on} onChange={(e) => set("returned_on", e.target.value)} /></Field></div>
+          <div className="col-span-2 sm:col-span-1"><Field label={`${t("tm.bike.value")} €`} hint={t("tm.bike.valueHint")}><Input inputMode="decimal" placeholder="€" value={v.value} onChange={(e) => set("value", e.target.value)} /></Field></div>
+          <div className="col-span-2 sm:col-span-1"><Field label={`${t("tm.bike.cost")} €`} hint={t("tm.bike.costHint")}><Input inputMode="decimal" placeholder="€" value={v.cost} onChange={(e) => set("cost", e.target.value)} /></Field></div>
+          <div className="col-span-2"><Field label={t("tm.notes")}><Textarea rows={2} value={v.notes} onChange={(e) => set("notes", e.target.value)} /></Field></div>
           {error && <p role="alert" className="col-span-2 text-sm font-semibold text-destructive">{error}</p>}
           <div className="col-span-2 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>{t("Cancel")}</Button>

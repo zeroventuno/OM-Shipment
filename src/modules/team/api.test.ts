@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ requireSupabase: () => { throw new Error("no db"); } }));
-import { athletesForClient, byYear, laborTotal, partsTotal, socialRows, socialSummary, summarize, type Athlete, type Race, type SocialReading, type TeamCost } from "./api";
+import { athletesForClient, bikesOfYear, byYear, laborTotal, parseMoney, partsTotal, socialRows, socialSummary, summarize, type Athlete, type Race, type SocialReading, type TeamBike, type TeamCost } from "./api";
 
 const ath = (id: string, name: string, extra: Partial<Athlete> = {}): Athlete => ({
   id, name, customer_id: null, discipline: null, active: true, joined_on: null, notes: null, social_profile: null, created_at: "", ...extra,
@@ -54,6 +54,18 @@ describe("team: contas", () => {
     expect(socialSummary(list, 2027)).toEqual({ followers: 1090, growth: 90, posts: null, lastPost: null });
     expect(socialRows(list, 2027).map((r) => [r.taken_on, r.dFollowers, r.dPosts])).toEqual([["2027-01-01", 100, 10], ["2027-02-01", -10, null]]);
     expect(socialSummary([rd("2027-01-01", 500, 10)], 2027)).toEqual({ followers: 500, growth: null, posts: null, lastPost: null });
+  });
+  it("bici em prestito: só o custo entra, no ano da entrega", () => {
+    const bike = (b: Partial<TeamBike>): TeamBike => ({
+      id: "b", athlete_id: "a", model: "Lemma", serial: null, size: null, delivered_on: "2026-02-01", returned_on: null, bike_value: 8000, team_cost: 0, notes: null, created_at: "", ...b,
+    });
+    const list = [bike({ team_cost: 1500 }), bike({}), bike({ delivered_on: "2025-12-31", team_cost: 900 })];
+    const [s] = summarize([ath("a", "Anna")], [cost("a", { total: 50 })], [], bikesOfYear(list, 2026));
+    expect([s.bikeCost, s.workshop, s.total]).toEqual([1500, 50, 1550]);
+  });
+  it("valores em euro como se escreve na Itália", () => {
+    expect(["4.500", "4.500,50", "4500.5", "4500,5", "€ 12.345", ""].map(parseMoney)).toEqual([4500, 4500.5, 4500.5, 4500.5, 12345, null]);
+    expect(["abc", "-5", "1,2,3"].map(parseMoney)).toEqual([NaN, NaN, NaN]);
   });
   it("agrupa as provas por ano, o mais recente primeiro", () => {
     const g = byYear([{ d: "2025-03-01" }, { d: "2026-05-02" }, { d: "2026-01-10" }], (x) => x.d);
