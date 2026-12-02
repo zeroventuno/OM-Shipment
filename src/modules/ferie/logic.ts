@@ -279,4 +279,8 @@ export function newLinkToken(): string {
 }
 
 /** Hoje em Roma, "AAAA-MM-DD". */
+/** O que a pessoa pode cancelar sozinha pelo link (o banco confere de novo). */
+export const canSelfCancel = (l: Pick<Leave, "status" | "start_date">, today: string) =>
+  l.status === "pending" || l.status === "proposed" || (l.status === "approved" && l.start_date >= today);
+
 export const todayRome = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());

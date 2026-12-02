@@ -16,7 +16,7 @@ import { PeopleChecklist } from "./PeopleChecklist";
 import { waInviteMessage, waMessage, waNumber, waShareUrl, waUrl } from "./whatsapp";
 import { CanEditProvider, MonthNav, PartPicker, SectorsProvider, useCanEdit, StatusChip, useDuration, useMonthWindow, useSectorName, useSectors } from "./parts";
 import {
-  FERIE_KEY, addLeave, decideLeave, deleteEvent, ferieLink, listEmployees, listEvents, listLeaves, listVans,
+  FERIE_KEY, addLeave, cancelLeave, decideLeave, deleteLeave, deleteEvent, ferieLink, listEmployees, listEvents, listLeaves, listVans,
   deleteEmployee, saveEmployee, saveEvent, saveSector, getNameOrder, setNameOrder, saveVan, setEmployeeToken, deleteSector, listSectors,
   type StaffEmployee, type StaffEvent, type StaffLeave, type Van,
 } from "./api";
@@ -203,6 +203,9 @@ function RequestsTab({ employees, leaves, events, onDecide }: {
     closed: leaves.filter((l) => l.status === "rejected" || l.status === "cancelled"),
   };
   const visible = groups[filter];
+  // já aprovadas que a própria pessoa cancelou: o escritório precisa ficar sabendo
+  const today = todayRome();
+  const selfCancelled = leaves.filter((l) => l.status === "cancelled" && l.cancelled_by === "employee" && l.decided_at && l.end_date >= today);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
@@ -213,6 +216,14 @@ function RequestsTab({ employees, leaves, events, onDecide }: {
           </button>
         ))}
       </div>
+      {filter === "open" && selfCancelled.length > 0 && (
+        <div className="flex flex-col gap-1 rounded-lg border border-border bg-secondary p-4 text-sm">
+          <p className="font-semibold">{t("fe.selfCancelledTitle")}</p>
+          {selfCancelled.map((l) => (
+            <p key={l.id}>{employees.find((e) => e.id === l.employee_id)?.name ?? "—"} · {span(l.start_date, l.end_date)}</p>
+          ))}
+        </div>
+      )}
       {visible.length === 0 ? <p className="py-12 text-center text-muted-foreground">{t("Nothing here")}</p> : (
         <ul className="flex flex-col gap-3">
           {visible.map((l) => {
@@ -225,6 +236,7 @@ function RequestsTab({ employees, leaves, events, onDecide }: {
                     <p className="text-sm">{span(l.start_date, l.end_date)} · {duration(l)}</p>
                     {l.note && <p className="text-sm text-muted-foreground">“{l.note}”</p>}
                     {l.status === "proposed" && l.proposed_start && <p className="text-sm font-medium">{t("fe.proposedDates", { dates: span(l.proposed_start, l.proposed_end!) })}</p>}
+                    {l.status === "cancelled" && l.cancelled_by && <p className="text-xs text-muted-foreground">{t(`fe.cancelledBy.${l.cancelled_by}`)}</p>}
                     {l.response_note && <p className="text-xs text-muted-foreground">{t("fe.response")}: {l.response_note}</p>}
                   </div>
                   <div className="flex items-center gap-2">
@@ -261,6 +273,13 @@ function DecideDialog({ leave, employees, leaves, events, onClose }: {
     setSaved({ ...leave, status: d.status, response_note: d.note?.trim() || null,
       proposed_start: d.status === "proposed" ? d.start : null, proposed_end: d.status === "proposed" ? d.end : null });
   });
+  const cancel = useSave(async () => {
+    await cancelLeave(leave.id, note);
+    setSaved({ ...leave, status: "cancelled", cancelled_by: "office", response_note: note.trim() || null });
+  });
+  const remove = useSave(() => deleteLeave(leave.id), onClose);
+  const busy = save.isPending || cancel.isPending || remove.isPending;
+  const what = `${person?.name ?? "—"} · ${span(leave.start_date, leave.end_date)}`;
   const okDates = !!start && !!end && end >= start;
 
   return (
@@ -283,6 +302,14 @@ function DecideDialog({ leave, employees, leaves, events, onClose }: {
             </div>
           )}
           <Field label={t("fe.responseNote")}><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          {!saved && !proposing && (
+            <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+              {isActive(leave) && <Button size="sm" variant="outline" disabled={busy}
+                onClick={() => { if (window.confirm(t("fe.confirmCancelLeave", { title: what }))) cancel.mutate(undefined); }}>{t("fe.cancelLeave")}</Button>}
+              <Button size="sm" variant="ghost" className="text-destructive" disabled={busy}
+                onClick={() => { if (window.confirm(t("fe.confirmDeleteLeave", { title: what }))) remove.mutate(undefined); }}>{t("fe.deleteLeave")}</Button>
+            </div>
+          )}
         </div>
         {saved ? (
           <DialogFooter className="flex-wrap items-center gap-2 sm:justify-between">

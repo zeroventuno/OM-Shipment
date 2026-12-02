@@ -13,7 +13,7 @@ import { AgendaForm, MyAgenda, type AgendaMode } from "./FormAgenda";
 import { cn } from "@/lib/utils";
 import { MonthNav, PartPicker, Section, SectorsProvider, StatusChip, useDuration, useMonthWindow } from "./parts";
 import { ferieFormAnswer, ferieFormCancel, ferieFormData, ferieFormSubmit, type FormRequest } from "./api";
-import { absences, blockingEvent, conflictsFor, displayName, parseHours, sectorNamer, todayRome, validateLeave, type DayPart } from "./logic";
+import { canSelfCancel, absences, blockingEvent, conflictsFor, displayName, parseHours, sectorNamer, todayRome, validateLeave, type DayPart } from "./logic";
 import { LIVE } from "@/lib/live";
 import { HubAgenda } from "./HubAgenda";
 import { HUB_SECTIONS, HubLogistics, HubMyRequests, HubNav, HubService, type HubSection } from "./Hub";
@@ -65,7 +65,7 @@ export default function FerieFormPage() {
       e.hint === "blocked" ? e.message!.replace(/^blocked: /, `${t("fe.err.blocked")}: `)
         : e.code === "23P01" ? t("fe.err.overlap") : e.code === "53400" ? t("fe.err.busy") : t("fe.err.send")),
   });
-  const cancel = useMutation({ mutationFn: (id: string) => ferieFormCancel(token, id), onSuccess: refresh });
+  const cancel = useMutation({ mutationFn: (id: string) => ferieFormCancel(token, id), onSuccess: refresh, onError: () => { refresh(); window.alert(t("fe.form.cancelFailed")); } });
   const answer = useMutation({ mutationFn: ({ id, accept }: { id: string; accept: boolean }) => ferieFormAnswer(token, id, accept), onSuccess: refresh });
 
   const preview = useMemo(() => {
@@ -216,8 +216,8 @@ export default function FerieFormPage() {
                         <Button size="sm" variant="outline" disabled={answer.isPending} onClick={() => answer.mutate({ id: r.id, accept: false })}>{t("fe.form.decline")}</Button>
                       </>
                     )}
-                    {r.status === "pending" && (
-                      <Button size="sm" variant="ghost" disabled={cancel.isPending} onClick={() => { if (window.confirm(t("fe.form.confirmCancel"))) cancel.mutate(r.id); }}>{t("fe.form.cancel")}</Button>
+                    {canSelfCancel(r, win.today) && (
+                      <Button size="sm" variant="ghost" disabled={cancel.isPending} onClick={() => { if (window.confirm(t(r.status === "approved" ? "fe.form.confirmCancelApproved" : "fe.form.confirmCancel"))) cancel.mutate(r.id); }}>{t("fe.form.cancel")}</Button>
                     )}
                   </div>
                 </li>

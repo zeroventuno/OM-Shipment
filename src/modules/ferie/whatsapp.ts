@@ -30,9 +30,10 @@ export interface WaLeave {
   proposed_start?: string | null;
   proposed_end?: string | null;
   response_note?: string | null;
+  cancelled_by?: "employee" | "office" | null;
 }
 
-/** Mensagem da resposta; null quando não há o que avisar (pendente ou cancelado). */
+/** Mensagem da resposta; null quando não há o que avisar (pendente ou cancelado pela própria pessoa). */
 export function waMessage(l: WaLeave, firstName: string, link: string | null): string | null {
   const h = leaveHours(l);
   const what = h ? `il permesso di ${String(h).replace(".", ",")} ${h === 1 ? "ora" : "ore"} (${l.part === "am" ? "mattina" : "pomeriggio"}) ${span(l.start_date, l.end_date)}`
@@ -42,6 +43,7 @@ export function waMessage(l: WaLeave, firstName: string, link: string | null): s
   if (l.status === "approved") body = `${what}: approvato ✅`;
   else if (l.status === "rejected") body = `${what}: purtroppo non è stato possibile approvare.`;
   else if (l.status === "proposed" && l.proposed_start && l.proposed_end) body = `per ${what} ti proponiamo invece ${span(l.proposed_start, l.proposed_end)}. Puoi accettare o rifiutare dal tuo link.`;
+  else if (l.status === "cancelled" && l.cancelled_by === "office") body = `${what}: annullato dall'ufficio.`;
   else return null;
   const lines = [`Ciao ${firstName.trim() || ""}`.trim() + ",", body.charAt(0).toUpperCase() + body.slice(1)];
   if (l.response_note?.trim()) lines.push(`Nota: ${l.response_note.trim()}`);

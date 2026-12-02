@@ -20,6 +20,8 @@ export interface StaffLeave extends Leave {
   note: string | null;
   response_note: string | null;
   decided_at: string | null;
+  cancelled_at: string | null;
+  cancelled_by: "employee" | "office" | null;
   created_at: string;
 }
 
@@ -105,9 +107,19 @@ export async function decideLeave(id: string, decision:
     decided_at: decision.status === "pending" ? null : new Date().toISOString(),
     proposed_start: decision.status === "proposed" ? decision.start : null,
     proposed_end: decision.status === "proposed" ? decision.end : null,
+    cancelled_at: null, cancelled_by: null,
   };
   check(await db().from("leave_requests").update(row).eq("id", id));
 }
+
+/** Cancela pelo escritório: sai do mapa, mas fica no histórico. */
+export const cancelLeave = async (id: string, note?: string) =>
+  check(await db().from("leave_requests").update({
+    status: "cancelled", response_note: note?.trim() || null, cancelled_at: new Date().toISOString(), cancelled_by: "office",
+  }).eq("id", id));
+
+/** Apaga de vez (pedido lançado por engano). */
+export const deleteLeave = async (id: string) => check(await db().from("leave_requests").delete().eq("id", id));
 
 /** Pedido lançado pelo escritório (já aprovado). */
 export async function addLeave(l: { employee_id: string; start_date: string; end_date: string; part: DayPart; hours?: number | null; note?: string }) {
