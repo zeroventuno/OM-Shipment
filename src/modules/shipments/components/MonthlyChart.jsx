@@ -1,3 +1,4 @@
+import { optionLabel } from '@/modules/lists/api';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, Cell, CartesianGrid } from 'recharts';
 import { useTranslation } from 'react-i18next';
 import { useIsMobile } from '@/hooks/use-is-mobile';
@@ -51,7 +52,7 @@ export default function MonthlyChart({ data }) {
                                                 <div className="mt-1 pl-2 border-l-2 border-gray-100">
                                                     {Object.entries(data.types).map(([type, count]) => (
                                                         <p key={type} className="text-xs text-gray-500">
-                                                            {t(type)}: {count}
+                                                            {optionLabel('order_type', type, t)}: {count}
                                                         </p>
                                                     ))}
                                                 </div>

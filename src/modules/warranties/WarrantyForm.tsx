@@ -2,7 +2,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
 import { insertWarrantySchema, type InsertWarranty, type Warranty, WARRANTY_STATUSES, PROCESS_TYPES } from "../schema";
-import { WARRANTY_STATUS_LABELS, PROCESS_TYPE_LABELS, SOLUTION_LABELS } from "../labels";
+import { WARRANTY_STATUS_LABELS, PROCESS_TYPE_LABELS } from "../labels";
 import { Button } from "@/components/ui/button";
 import {
     Form,
@@ -27,6 +27,8 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Calendar, User, ClipboardList, Info, Factory, Wrench } from "lucide-react";
 
+import { optionLabel, useListOptions, withCurrent } from "@/modules/lists/api";
+import { ListOptionsButton } from "@/modules/lists/ListOptionsButton";
 import ImageUploadGallery from "./ImageUploadGallery";
 
 interface WarrantyFormProps {
@@ -37,26 +39,6 @@ interface WarrantyFormProps {
     prefill?: Partial<InsertWarranty>;
     isLoading?: boolean;
 }
-
-const PRODUCERS = [
-    "Barra",
-    "Pedemonte",
-    "Barra + Pedemonte",
-    "Univer",
-    "Univer + Barra",
-    "Sita",
-    "Sita + Barra",
-    "Carbon Tech",
-    "Carbon Tech + Barra",
-    "Barco",
-    "Barco + Barra"
-];
-
-const SOLUTIONS = [
-    "Pintura",
-    "Reparação + Pintura",
-    "Substituição"
-];
 
 /** Registro salvo → valores do formulário (datas em AAAA-MM-DD, nulos em ""). */
 function toFormValues(w: Partial<Warranty>): InsertWarranty {
@@ -115,6 +97,7 @@ export default function WarrantyForm({ onSubmit, onCancel, defaultValues, prefil
         },
     });
 
+    const options = useListOptions();
     const watchSolution = form.watch("solution");
 
     useEffect(() => {
@@ -429,11 +412,12 @@ export default function WarrantyForm({ onSubmit, onCancel, defaultValues, prefil
                                                     </SelectTrigger>
                                                 </FormControl>
                                                 <SelectContent>
-                                                    {SOLUTIONS.map(s => (
-                                                        <SelectItem key={s} value={s}>{t(SOLUTION_LABELS[s])}</SelectItem>
+                                                    {withCurrent(options("solution"), field.value).map(s => (
+                                                        <SelectItem key={s} value={s}>{optionLabel("solution", s, t)}</SelectItem>
                                                     ))}
                                                 </SelectContent>
                                             </Select>
+                                            <ListOptionsButton list="solution" />
                                             <FormMessage />
                                         </FormItem>
                                     )}
@@ -455,11 +439,12 @@ export default function WarrantyForm({ onSubmit, onCancel, defaultValues, prefil
                                                     </SelectTrigger>
                                                 </FormControl>
                                                 <SelectContent>
-                                                    {PRODUCERS.map(p => (
+                                                    {withCurrent(options("producer"), field.value).map(p => (
                                                         <SelectItem key={p} value={p}>{p}</SelectItem>
                                                     ))}
                                                 </SelectContent>
                                             </Select>
+                                            <ListOptionsButton list="producer" />
                                             <FormMessage />
                                         </FormItem>
                                     )}

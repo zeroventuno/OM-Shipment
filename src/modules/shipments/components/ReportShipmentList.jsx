@@ -1,3 +1,4 @@
+import { optionLabel } from '@/modules/lists/api';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -64,7 +65,7 @@ export default function ReportShipmentList({ shipments, selectedItems, onSelectA
                                     {[countryLabel(s.destinationCountry, i18n.language), quote ? `${quote.portal} / ${quote.carrier}` : t('Customer Cost/Pickup')].filter(Boolean).join(' · ')}
                                 </span>
                                 {s.orderType && (
-                                    <span className="mt-2 inline-block rounded-full border border-border px-2 py-0.5 text-[11px] font-medium">{t(s.orderType)}</span>
+                                    <span className="mt-2 inline-block rounded-full border border-border px-2 py-0.5 text-[11px] font-medium">{optionLabel('order_type', s.orderType, t)}</span>
                                 )}
                             </Link>
                         </div>

@@ -1,3 +1,4 @@
+import { optionLabel } from '@/modules/lists/api';
 import { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
@@ -672,7 +673,7 @@ export default function Reports() {
                                                             ? 'border-foreground bg-card text-foreground hover:bg-secondary'
                                                             : 'border-gray-200 bg-gray-50 text-gray-300 hover:bg-gray-100 hover:border-gray-300'
                                                             }`}
-                                                        title={shipment.orderType ? t(shipment.orderType) : t('Uncategorized')}
+                                                        title={shipment.orderType ? optionLabel('order_type', shipment.orderType, t) : t('Uncategorized')}
                                                     >
                                                         <Menu className="h-3 w-3" />
                                                     </div>

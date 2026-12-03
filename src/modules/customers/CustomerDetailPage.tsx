@@ -1,3 +1,4 @@
+import { optionLabel } from "@/modules/lists/api";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -298,7 +299,7 @@ export default function CustomerDetailPage() {
               {tab === "warranties" && (act.warranties.length === 0 ? <Empty /> : act.warranties.map((w) => (
                 <Row key={w.id} to={`/warranties/${w.id}`}
                   title={`${w.protocol_number ?? "—"} · ${[w.bike_model, w.size].filter(Boolean).join(" ")}`}
-                  sub={[dateOf(w.created_at), w.process_type, w.solution ? t(w.solution) : null, w.order_number].filter(Boolean).join(" · ")}
+                  sub={[dateOf(w.created_at), w.process_type, w.solution ? optionLabel("solution", w.solution, t) : null, w.order_number].filter(Boolean).join(" · ")}
                   right={w.value ? `€ ${w.value}` : undefined}
                   badge={w.status ? t(w.status) : undefined} />
               )))}

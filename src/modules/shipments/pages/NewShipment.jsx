@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Plus, Trash2, Save, TrendingDown, AlertCircle, FileUp } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
@@ -15,6 +15,8 @@ import { storageService } from '../services/storage';
 import { findCustomerByTokens, loadBoxPresets } from '../services/importDocsApi';
 import { useQuery } from '@tanstack/react-query';
 import { BOX_PRESETS_KEY } from '@/modules/boxes/api';
+import { DEFAULTS, carriersFor, optionLabel, startQuotes, useListOptions, withCurrent } from '@/modules/lists/api';
+import { ListOptionsButton } from '@/modules/lists/ListOptionsButton';
 import { useTranslation } from 'react-i18next';
 import { COUNTRIES, countryLabel } from '../data/countries';
 import { analyzeQuotes, calculateProfit } from '../utils/quotes';
@@ -29,12 +31,6 @@ import { InvoiceCustomerCheck } from '../components/shipments/InvoiceCustomerChe
 import { RateSuggestions } from '@/modules/rates/RateSuggestions';
 import { parseInvoiceText, orderTypeFromHs } from '../services/invoiceParser';
 import { pdfLines } from '../services/pdfText';
-
-// Pallet/caminhão e tarifas spot são cotados por e-mail: entram como "portal"
-// para poderem ser comparados com os outros.
-const PORTALS = ['MBE', 'My Parcel', 'My DHL', 'BRT', 'Pallet / Truck', 'Spot / Last minute'];
-const ALL_CARRIERS = ['TNT', 'Fedex', 'DHL', 'BRT', 'SDA', 'UPS'];
-const ORDER_TYPES = ['Bicycle', 'Frame Kit', 'Components', 'Warranty', 'Clothing/Accessories', 'Gift', 'Rental', 'Other'];
 
 /** B2C quando o número de ordem é do e-commerce (EC… ou 600xx…); senão B2B. Mesma regra do banco. */
 // Um estilo só para rótulos e campos do formulário (o mesmo do Input e do CustomerSearch)
@@ -95,12 +91,18 @@ export default function NewShipment() {
     const { data: boxPresets = [] } = useQuery({ queryKey: BOX_PRESETS_KEY, queryFn: loadBoxPresets });
 
 
-    const [quotes, setQuotes] = useState([
-        { id: 1, portal: PORTALS[0], carrier: ALL_CARRIERS[0], price: '' }, // MBE - TNT
-        { id: 2, portal: PORTALS[1], carrier: ALL_CARRIERS[0], price: '' }, // My Parcel - TNT
-        { id: 3, portal: PORTALS[2], carrier: 'DHL', price: '' },           // My DHL - DHL
-        { id: 4, portal: PORTALS[3], carrier: 'BRT', price: '' }            // BRT - BRT
-    ]);
+    const quotesTouched = useRef(false);
+    const [quotes, setQuotes] = useState(() => startQuotes(DEFAULTS.portal, DEFAULTS.carrier));
+    const options = useListOptions();
+    const portals = options('portal');
+    const carriers = options('carrier');
+    const listsKey = JSON.stringify([portals, carriers]);
+    // envio novo, orçamentos ainda não mexidos: as linhas seguem as listas de portais e transportadoras
+    useEffect(() => {
+        if (id) return;
+        const [p, c] = JSON.parse(listsKey);
+        setQuotes((qs) => (quotesTouched.current ? qs : startQuotes(p, c)));
+    }, [id, listsKey]);
 
     const [suggestedPortal, setSuggestedPortal] = useState(null);
 
@@ -225,15 +227,18 @@ export default function NewShipment() {
     }, [formData.destinationCountry, id]);
 
     const handleAddQuote = () => {
-        setQuotes([...quotes, { id: Date.now(), portal: PORTALS[0], carrier: ALL_CARRIERS[0], price: '' }]);
+        quotesTouched.current = true;
+        setQuotes([...quotes, { id: Date.now(), portal: portals[0], carrier: getAllowedCarriers(portals[0])[0], price: '' }]);
     };
 
     const handleRemoveQuote = (quoteId) => {
+        quotesTouched.current = true;
         setQuotes(quotes.filter(q => q.id !== quoteId));
         if (selectedQuoteId === quoteId) setSelectedQuoteId(null);
     };
 
     const handleQuoteChange = (quoteId, field, value) => {
+        quotesTouched.current = true;
         setQuotes(quotes.map(q => {
             if (q.id !== quoteId) return q;
 
@@ -251,12 +256,7 @@ export default function NewShipment() {
         }));
     };
 
-    const getAllowedCarriers = (portal) => {
-        if (portal === 'My DHL') return ['DHL'];
-        if (portal === 'BRT') return ['BRT'];
-        if (portal === 'Pallet / Truck' || portal === 'Spot / Last minute') return [...ALL_CARRIERS, 'Other'];
-        return ALL_CARRIERS;
-    };
+    const getAllowedCarriers = (portal) => carriersFor(portal, carriers);
 
     // Opções do vínculo: abertas primeiro, depois as concluídas.
     const linkOptions = useMemo(() => {
@@ -674,10 +674,11 @@ export default function NewShipment() {
                                     <label className={LBL}>{t('Order Type')}</label>
                                     <select className={CTRL} value={formData.orderType} onChange={(e) => setFormData({ ...formData, orderType: e.target.value })}>
                                         <option value="">{t('Select...')}</option>
-                                        {ORDER_TYPES.map(type => (
-                                            <option key={type} value={type}>{t(type)}</option>
+                                        {withCurrent(options('order_type'), formData.orderType).map(type => (
+                                            <option key={type} value={type}>{optionLabel('order_type', type, t)}</option>
                                         ))}
                                     </select>
+                                    <ListOptionsButton list="order_type" />
                                 </div>
                                 <CustomerSearch
                                     value={formData.customerName}
@@ -809,6 +810,10 @@ export default function NewShipment() {
                             </Button>
                         </CardHeader>
                         <CardContent className="space-y-4">
+                            <div className="flex flex-wrap gap-x-4">
+                                <ListOptionsButton list="portal" label="lo.managePortals" />
+                                <ListOptionsButton list="carrier" label="lo.manageCarriers" />
+                            </div>
                             {quotes.map((quote) => (
                                 <div key={quote.id} className="flex items-end gap-3 p-4 bg-gray-50 rounded-lg border border-gray-100">
                                     <div className="flex-1">
@@ -818,7 +823,7 @@ export default function NewShipment() {
                                             value={quote.portal}
                                             onChange={(e) => handleQuoteChange(quote.id, 'portal', e.target.value)}
                                         >
-                                            {PORTALS.map(p => <option key={p} value={p}>{p}</option>)}
+                                            {withCurrent(portals, quote.portal).map(p => <option key={p} value={p}>{p}</option>)}
                                         </select>
                                     </div>
                                     <div className="flex-1">
@@ -828,7 +833,7 @@ export default function NewShipment() {
                                             value={quote.carrier}
                                             onChange={(e) => handleQuoteChange(quote.id, 'carrier', e.target.value)}
                                         >
-                                            {getAllowedCarriers(quote.portal).map(c => <option key={c} value={c}>{c}</option>)}
+                                            {withCurrent(getAllowedCarriers(quote.portal), quote.carrier).map(c => <option key={c} value={c}>{c}</option>)}
                                         </select>
                                     </div>
                                     <div className="w-32">
