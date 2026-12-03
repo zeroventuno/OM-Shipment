@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Trash2 } from 'lucide-react';
+import { BoxPresetsButton } from '@/modules/boxes/BoxPresetsButton';
 import { Button } from '../ui/Button';
 import { kg, parcelsWeight } from '../../services/importDocs';
 import { cleanBoxRows, rowFromPreset, toBoxRows } from '../../services/boxes';
@@ -67,6 +68,7 @@ export function BoxesEditor({ value, onChange, presets = [] }) {
                     <Button type="button" variant="outlined" size="sm" onClick={() => update([...rows, { width: '', height: '', depth: '', weight: '', name: '' }])}>
                         <Plus className="mr-1 h-4 w-4" />{t('pl.otherBox')}
                     </Button>
+                    <BoxPresetsButton />
                 </div>
                 {clean.length > 0 && <span className="text-sm tabular-nums">{clean.length} · {kg(parcelsWeight(clean))} kg</span>}
             </div>

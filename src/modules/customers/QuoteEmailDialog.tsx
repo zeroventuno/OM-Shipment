@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useToast } from "@/hooks/use-toast";
 import { formatAddress, type BoxPreset, type CustomerAddress } from "@/modules/requests/api";
 import { loadBoxPresets } from "@/modules/shipments/services/importDocsApi";
+import { BOX_PRESETS_KEY } from "@/modules/boxes/api";
+import { BoxPresetsButton } from "@/modules/boxes/BoxPresetsButton";
 import { rowFromPreset } from "@/modules/shipments/services/boxes";
 import { sameAddress } from "@/modules/quick/address";
 import { Field } from "./fields";
@@ -21,7 +23,7 @@ const BILLING = "billing";
 export function QuoteEmailDialog({ onClose, customer, addresses }: { onClose: () => void; customer: CustomerRow; addresses: CustomerAddress[] }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
-  const presets = useQuery<BoxPreset[]>({ queryKey: ["box_presets"], queryFn: loadBoxPresets });
+  const presets = useQuery<BoxPreset[]>({ queryKey: BOX_PRESETS_KEY, queryFn: loadBoxPresets });
   const [lang, setLang] = useState<QuoteLang>(i18n.language?.startsWith("pt") ? "pt" : "it");
   const [addressId, setAddressId] = useState(() => (addresses.find((a) => a.is_default) ?? addresses[0])?.id ?? BILLING);
   const [rows, setRows] = useState<QuoteRow[]>([emptyRow()]);
@@ -105,9 +107,10 @@ export function QuoteEmailDialog({ onClose, customer, addresses }: { onClose: ()
                 </div>
               </div>
             ))}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" onClick={() => setRows((s) => [...s, emptyRow("box")])}><Plus /> {t("qe.addBox")}</Button>
               <Button type="button" size="sm" variant="outline" onClick={() => setRows((s) => [...s, emptyRow("pallet")])}><Plus /> {t("qe.addPallet")}</Button>
+              <BoxPresetsButton />
             </div>
           </div>
 

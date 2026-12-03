@@ -13,6 +13,8 @@ import { BoxesEditor } from '../components/shipments/BoxesEditor';
 import { isExtraEu } from '../services/exportDocs';
 import { storageService } from '../services/storage';
 import { findCustomerByTokens, loadBoxPresets } from '../services/importDocsApi';
+import { useQuery } from '@tanstack/react-query';
+import { BOX_PRESETS_KEY } from '@/modules/boxes/api';
 import { useTranslation } from 'react-i18next';
 import { COUNTRIES, countryLabel } from '../data/countries';
 import { analyzeQuotes, calculateProfit } from '../utils/quotes';
@@ -89,8 +91,8 @@ export default function NewShipment() {
     const [invoiceCustomer, setInvoiceCustomer] = useState(null);
     const [invoiceRead, setInvoiceRead] = useState(null); // 'fail' | null
     const [agents, setAgents] = useState([]);
-    const [boxPresets, setBoxPresets] = useState([]);
-    useEffect(() => { loadBoxPresets().then(setBoxPresets).catch(() => {}); }, []);
+    // mesma consulta da janela "Modifica lista": caixa nova aparece na hora
+    const { data: boxPresets = [] } = useQuery({ queryKey: BOX_PRESETS_KEY, queryFn: loadBoxPresets });
 
 
     const [quotes, setQuotes] = useState([

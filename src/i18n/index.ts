@@ -18,6 +18,7 @@ import { quickResources } from '@/modules/quick/i18n';
 import { accessResources } from '@/modules/access/i18n';
 import { notifyResources } from '@/modules/notify/i18n';
 import { quoteEmailResources } from '@/modules/customers/quoteEmail.i18n';
+import { boxesResources } from '@/modules/boxes/i18n';
 import { pwaResources } from '@/components/pwa.i18n';
 
 const STORAGE_KEY = 'om-language';
@@ -37,8 +38,8 @@ i18n
     .use(initReactI18next)
     .init({
         resources: {
-            pt: { translation: { ...shipmentResources.pt.translation, ...appResources.pt, ...reportResources.pt, ...contactsResources.pt, ...duplicatesResources.pt, ...serviceResources.pt, ...pickupResources.pt, ...linksResources.pt, ...ferieResources.pt, ...todoResources.pt, ...entriesResources.pt, ...agentsResources.pt, ...ratesResources.pt, ...teamResources.pt, ...quickResources.pt, ...accessResources.pt, ...notifyResources.pt, ...quoteEmailResources.pt, ...pwaResources.pt } },
-            it: { translation: { ...shipmentResources.it.translation, ...appResources.it, ...reportResources.it, ...contactsResources.it, ...duplicatesResources.it, ...serviceResources.it, ...pickupResources.it, ...linksResources.it, ...ferieResources.it, ...todoResources.it, ...entriesResources.it, ...agentsResources.it, ...ratesResources.it, ...teamResources.it, ...quickResources.it, ...accessResources.it, ...notifyResources.it, ...quoteEmailResources.it, ...pwaResources.it } },
+            pt: { translation: { ...shipmentResources.pt.translation, ...appResources.pt, ...reportResources.pt, ...contactsResources.pt, ...duplicatesResources.pt, ...serviceResources.pt, ...pickupResources.pt, ...linksResources.pt, ...ferieResources.pt, ...todoResources.pt, ...entriesResources.pt, ...agentsResources.pt, ...ratesResources.pt, ...teamResources.pt, ...quickResources.pt, ...accessResources.pt, ...notifyResources.pt, ...quoteEmailResources.pt, ...boxesResources.pt, ...pwaResources.pt } },
+            it: { translation: { ...shipmentResources.it.translation, ...appResources.it, ...reportResources.it, ...contactsResources.it, ...duplicatesResources.it, ...serviceResources.it, ...pickupResources.it, ...linksResources.it, ...ferieResources.it, ...todoResources.it, ...entriesResources.it, ...agentsResources.it, ...ratesResources.it, ...teamResources.it, ...quickResources.it, ...accessResources.it, ...notifyResources.it, ...quoteEmailResources.it, ...boxesResources.it, ...pwaResources.it } },
         },
         lng: savedLanguage(),
         fallbackLng: 'it',
