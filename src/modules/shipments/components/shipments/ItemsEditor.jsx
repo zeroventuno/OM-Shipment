@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { itemsTotal, money } from '../../services/importDocs';
 import { hsDiffers, itemFromCatalog, matchCatalogInfo, missingGender } from '../../services/invoiceParser';
 import { emptyItem, cleanItems, productIdSuggestions } from '../../services/docItems';
+import { destCode, itemFromReference, refById } from '../../services/hsReference';
 
 /**
  * Lista de artigos para documentos de alfândega (proforma IMP e Commercial
@@ -12,7 +13,7 @@ import { emptyItem, cleanItems, productIdSuggestions } from '../../services/docI
  * para puxar descrição e HS do catálogo.
  */
 
-export function ItemsEditor({ items, setItems, catalog, label, extraTotal = 0, withCode = false, withProductId = false }) {
+export function ItemsEditor({ items, setItems, catalog, refs = [], destIso = null, label, extraTotal = 0, withCode = false, withProductId = false }) {
     const { t } = useTranslation();
     const productIdsList = useId();
     const small = 'h-9 w-full rounded-md border border-input bg-card px-2 text-sm';
@@ -23,13 +24,21 @@ export function ItemsEditor({ items, setItems, catalog, label, extraTotal = 0, w
         const row = { ...emptyItem(), ...itemFromCatalog(c) };
         setItems((l) => (l.length === 1 && !l[0].description ? [row] : [...l, row]));
     };
+    const addFromReference = (no) => {
+        const r = refById(refs, no);
+        if (!r) return;
+        const row = { ...emptyItem(), ...itemFromReference(r) };
+        setItems((l) => (l.length === 1 && !l[0].description ? [row] : [...l, row]));
+    };
+    // tabela HS por categoria, para os produtos que não estão no catálogo
+    const refGroups = [...new Set(refs.map((r) => r.category))].map((cat) => [cat, refs.filter((r) => r.category === cat && (r.cn8 || r.hs6))]);
     // escolher o produto da linha (e assim relacionar o código da fatura);
     // escolhido à mão, está confirmado
     const pickProduct = (i, id, sure = true) => {
         const c = catalog.find((x) => x.id === id);
         setItems((l) => l.map((x, j) => (j !== i ? x
             : c ? { ...x, ...itemFromCatalog(c, x.invoice_description), unconfirmed: !sure }
-                : { ...x, catalog_id: '', unconfirmed: false })));
+                : { ...x, catalog_id: '', hs_ref: null, from_ref: false, unconfirmed: false })));
     };
     // código digitado: se já estiver relacionado, preenche sozinho; pelo nome, só sugere
     const lookupCode = (i) => {
@@ -56,7 +65,19 @@ export function ItemsEditor({ items, setItems, catalog, label, extraTotal = 0, w
                     {catalog.map((c) => <option key={c.id} value={c.id}>{c.item}{c.hs_code ? ` · ${c.hs_code}` : ''}</option>)}
                 </select>
             )}
-            {items.map((it, i) => (
+            {refs.length > 0 && (
+                <select className={small} value="" onChange={(e) => addFromReference(e.target.value)}>
+                    <option value="">{t('exp.ci.fromRef')}</option>
+                    {refGroups.map(([cat, rows]) => (
+                        <optgroup key={cat} label={cat}>
+                            {rows.map((r) => <option key={r.ref_no} value={r.ref_no}>{r.product} · {r.cn8 || r.hs6}</option>)}
+                        </optgroup>
+                    ))}
+                </select>
+            )}
+            {items.map((it, i) => {
+                const dest = destCode(refById(refs, it.hs_ref), destIso);
+                return (
                 <div key={i} className="rounded-md border border-border p-2.5 space-y-2">
                     {withCode && (
                         <div className="grid grid-cols-[7rem_1fr] gap-2">
@@ -76,6 +97,8 @@ export function ItemsEditor({ items, setItems, catalog, label, extraTotal = 0, w
                     )}
                     <textarea rows={2} className="w-full rounded-md border border-input bg-card px-2 py-1.5 text-sm" placeholder={t('imp.description')} value={it.description} onChange={(e) => setItem(i, 'description', e.target.value)} />
                     {it.note && <p className="text-xs text-muted-foreground">{it.note}</p>}
+                    {it.from_ref && !it.unconfirmed && <p className="text-xs text-muted-foreground">{t('exp.ci.refHint')}</p>}
+                    {dest && <p className="text-xs text-muted-foreground">{t('exp.ci.destCode', { country: destIso, code: dest.code })}{dest.note ? ` · ${dest.note}` : ''}</p>}
                     {it.unconfirmed && (
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-error/40 bg-error/5 px-2 py-1.5">
                             <p className="text-xs text-error">{t('exp.ci.suggested', { name: it.invoice_description || it.code })}</p>
@@ -96,7 +119,7 @@ export function ItemsEditor({ items, setItems, catalog, label, extraTotal = 0, w
                         )}
                     </div>
                 </div>
-            ))}
+            ); })}
             {withProductId && (
                 <datalist id={productIdsList}>
                     {productIdSuggestions(catalog).map((code) => <option key={code} value={code} />)}

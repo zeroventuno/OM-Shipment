@@ -212,8 +212,11 @@ export function itemFromCatalog(row, invoiceDescription = '') {
     const name = invoiceName(invoiceDescription) || (row.section === 'shop' ? commercialName(row.item) : '');
     return {
         catalog_id: row.id,
+        hs_ref: row.hs_ref ?? null,
+        from_ref: false,
         description: [row.description_en || row.item, name && `"${name}"`].filter(Boolean).join(' — '),
-        hs_code: firstHs(row.hs_code),
+        // o código UE de 8 dígitos, quando o catálogo tem; senão o HS de 6
+        hs_code: row.cn_code || firstHs(row.hs_code),
         origin: 'Italy',
     };
 }

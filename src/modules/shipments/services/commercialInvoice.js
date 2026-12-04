@@ -98,10 +98,13 @@ export function renderCommercialInvoice(ctx, inv) {
     // Com declaração de origem, o que não é de origem UE fica marcado (*).
     const marks = !!inv.statement;
     const nonPref = (it) => marks && !isEuOrigin(it.origin);
+    // código de importação do destino (proposta da tabela HS), quando há
+    const dest = inv.destIso && items.some((it) => it.dest_code) ? inv.destIso : null;
     const cols = [
         { key: 'qty', label: 'QTY', w: 0.07, align: 'right' },
-        { key: 'description', label: 'DESCRIPTION OF GOODS', w: 0.40 },
-        { key: 'hs_code', label: 'HS CODE', w: 0.14 },
+        { key: 'description', label: 'DESCRIPTION OF GOODS', w: dest ? 0.27 : 0.40 },
+        { key: 'hs_code', label: 'HS / EU CN', w: 0.14 },
+        ...(dest ? [{ key: 'dest_code', label: `${dest} IMPORT*`, w: 0.13 }] : []),
         { key: 'origin', label: 'ORIGIN', w: 0.13 },
         { key: 'unit_value', label: 'UNIT VALUE', w: 0.12, align: 'right' },
         { key: 'total', label: 'TOTAL EUR', w: 0.14, align: 'right' },
@@ -110,13 +113,14 @@ export function renderCommercialInvoice(ctx, inv) {
         qty: kg(it.qty),
         description: `${it.description || ''}${nonPref(it) ? ' (*)' : ''}`,
         hs_code: it.hs_code || '',
+        dest_code: it.dest_code || '',
         origin: it.origin || '',
         unit_value: money(it.unit_value),
         total: money(itemTotal(it)),
     }));
     // Frete cobrado na fatura: linha à parte, não é mercadoria (sem HS/origem).
     const freight = Number(inv.freight) || 0;
-    if (freight > 0) rows.push({ qty: '', description: 'Transport costs (not goods)', hs_code: '—', origin: '—', unit_value: '', total: money(freight) });
+    if (freight > 0) rows.push({ qty: '', description: 'Transport costs (not goods)', hs_code: '—', dest_code: '', origin: '—', unit_value: '', total: money(freight) });
     y = table(ctx, page, y, cols, rows, { minRows: 4 });
 
     const total = itemsTotal(items) + freight;
@@ -148,6 +152,7 @@ export function renderCommercialInvoice(ctx, inv) {
         y -= h + 6;
     }
 
+    if (dest) para(`* ${dest} import code: proposal for the importer, based on the ${dest} tariff. The importer of record is responsible for the final classification.`, { size: 7.5 });
     if (inv.notes) para(inv.notes);
     para('We hereby certify that this invoice shows the actual price of the goods described, that all particulars given are true and correct, and that the totals correspond to our tax invoice of the same number and date.');
     signatureBlock(ctx, page, Math.min(y - 6, 190), inv.invoiceDate);

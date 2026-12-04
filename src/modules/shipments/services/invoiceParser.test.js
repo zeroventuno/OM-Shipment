@@ -130,7 +130,9 @@ describe('relação código da fatura ↔ produto da loja', () => {
     });
     it('monta a linha com descrição, nome comercial e HS', async () => {
         const { itemFromCatalog } = await import('./invoiceParser');
-        expect(itemFromCatalog(shop[2])).toEqual({ catalog_id: 'ga', description: 'Knitted cycling leg warmers — "OM Gambale"', hs_code: '6117.80', origin: 'Italy' });
+        expect(itemFromCatalog(shop[2])).toEqual({ catalog_id: 'ga', hs_ref: null, from_ref: false, description: 'Knitted cycling leg warmers — "OM Gambale"', hs_code: '6117.80', origin: 'Italy' });
+        // com o código UE de 8 dígitos e a linha da tabela HS, vão os dois
+        expect(itemFromCatalog({ ...shop[2], cn_code: '6117 80 10', hs_ref: 52 })).toMatchObject({ hs_code: '6117 80 10', hs_ref: 52 });
     });
 });
 

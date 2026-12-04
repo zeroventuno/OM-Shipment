@@ -88,7 +88,7 @@ export async function findCustomerByTokens(name) {
 
 export async function loadExportCatalog() {
     const { data } = await supabase.from('export_catalog')
-        .select('id, section, item, description_en, hs_code, origin, composition, erp_codes').eq('active', true).order('sort_order');
+        .select('id, section, item, description_en, hs_code, cn_code, hs_ref, origin, composition, erp_codes').eq('active', true).order('sort_order');
     return data || [];
 }
 

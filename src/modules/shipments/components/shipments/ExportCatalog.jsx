@@ -5,8 +5,11 @@ import { supabase } from '@/lib/supabase';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
 import { filterCatalog } from '../../services/exportCatalog';
+import { loadHsReference, refById } from '../../services/hsReference';
 
-const EMPTY = { section: 'other', item: '', description_en: '', hs_code: '', hs_note: '', verified: false, origin: '', composition: '', erp_codes: [] };
+const COUNTRY_ORDER = ['US', 'GB', 'CH', 'CA', 'AU', 'JP', 'CN', 'KR', 'BR'];
+
+const EMPTY = { section: 'other', item: '', description_en: '', hs_code: '', cn_code: '', hs_ref: null, hs_note: '', verified: false, origin: '', composition: '', erp_codes: [] };
 
 /**
  * Catálogo de artigos para exportação: descrição em inglês, HS de referência e
@@ -20,6 +23,7 @@ export function ExportCatalog() {
     const [editing, setEditing] = useState(null); // { id?, ...campos }
     const [copied, setCopied] = useState('');
     const [error, setError] = useState('');
+    const [refs, setRefs] = useState([]);
 
     const load = async () => {
         const { data, error: err } = await supabase.from('export_catalog')
@@ -29,7 +33,10 @@ export function ExportCatalog() {
     };
 
     useEffect(() => {
-        if (open && rows === null) load();
+        if (open && rows === null) {
+            load();
+            loadHsReference().then(setRefs).catch(() => {});
+        }
     }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const list = useMemo(() => filterCatalog(rows || [], query), [rows, query]);
@@ -51,6 +58,8 @@ export function ExportCatalog() {
             item: fields.item.trim(),
             description_en: fields.description_en.trim(),
             hs_code: fields.hs_code?.trim() || null,
+            cn_code: fields.cn_code?.trim() || null,
+            hs_ref: fields.hs_ref ? Number(fields.hs_ref) : null,
             hs_note: fields.hs_note?.trim() || null,
             origin: fields.origin?.trim() || null,
             composition: fields.composition?.trim() || null,
@@ -95,6 +104,20 @@ export function ExportCatalog() {
             <div className="grid grid-cols-2 gap-2">
                 <Input label="HS" value={editing.hs_code || ''} onChange={(e) => setEditing({ ...editing, hs_code: e.target.value })} />
                 <Input label={t('cat.hsNote')} value={editing.hs_note || ''} onChange={(e) => setEditing({ ...editing, hs_note: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+                <Input label={t('cat.cn')} placeholder="8714 91 10" value={editing.cn_code || ''} onChange={(e) => setEditing({ ...editing, cn_code: e.target.value })} />
+                <div>
+                    <label className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{t('cat.ref')}</label>
+                    <select className="h-11 w-full rounded-md border border-input bg-card px-2 text-sm" value={editing.hs_ref ?? ''}
+                        onChange={(e) => {
+                            const r = refById(refs, e.target.value);
+                            setEditing({ ...editing, hs_ref: r ? r.ref_no : null, cn_code: editing.cn_code || r?.cn8 || '' });
+                        }}>
+                        <option value="">{t('cat.refNone')}</option>
+                        {refs.map((r) => <option key={r.ref_no} value={r.ref_no}>{r.product} · {r.cn8 || r.hs6 || '—'}</option>)}
+                    </select>
+                </div>
             </div>
             <Input label={t('cat.origin')} value={editing.origin || ''} onChange={(e) => setEditing({ ...editing, origin: e.target.value })} />
             <Input label={t('cat.composition')} value={editing.composition || ''} onChange={(e) => setEditing({ ...editing, composition: e.target.value })} />
@@ -160,6 +183,11 @@ export function ExportCatalog() {
                                             HS {r.hs_code}<CopyBtn text={r.hs_code} k={`${r.id}-h`} />
                                         </span>
                                     )}
+                                    {r.cn_code && (
+                                        <span className="inline-flex items-center gap-1 font-mono text-xs">
+                                            CN {r.cn_code}<CopyBtn text={r.cn_code} k={`${r.id}-c`} />
+                                        </span>
+                                    )}
                                     {!r.verified && (
                                         <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
                                             <AlertTriangle className="h-3 w-3" />{t('cat.toVerify')}
@@ -167,6 +195,16 @@ export function ExportCatalog() {
                                     )}
                                     {r.hs_note && <span className="text-xs text-muted-foreground">{r.hs_note}</span>}
                                 </div>
+                                {refById(refs, r.hs_ref) && (
+                                    <details className="mt-1 text-xs">
+                                        <summary className="cursor-pointer text-muted-foreground">{t('cat.refCodes')} · {refById(refs, r.hs_ref).product}</summary>
+                                        <ul className="mt-1 grid grid-cols-[2.5rem_1fr] gap-x-2 font-mono">
+                                            {COUNTRY_ORDER.filter((k) => refById(refs, r.hs_ref).national?.[k]).map((k) => (
+                                                <li key={k} className="contents"><span className="text-muted-foreground">{k}</span><span>{refById(refs, r.hs_ref).national[k]}</span></li>
+                                            ))}
+                                        </ul>
+                                    </details>
+                                )}
                                 {r.origin && <p className="mt-1 text-xs"><span className="text-muted-foreground">{t('cat.origin')}:</span> {r.origin}</p>}
                                 {r.composition && <p className="mt-1 text-xs"><span className="text-muted-foreground">{t('cat.composition')}:</span> {r.composition}</p>}
                                 {r.erp_codes?.length > 0 && <p className="mt-1 text-xs font-mono"><span className="font-sans text-muted-foreground">{t('cat.codes')}:</span> {r.erp_codes.join(', ')}</p>}

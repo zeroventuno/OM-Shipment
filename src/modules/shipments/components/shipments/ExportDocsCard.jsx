@@ -16,6 +16,7 @@ import { findCustomerByName, loadExportCatalog, saveCodeRelations } from '../../
 import { listAddresses } from '@/modules/customers/api';
 import { codeBase, itemFromCatalog, matchCatalogInfo, orderTypeFromHs, parseInvoiceText } from '../../services/invoiceParser';
 import { pdfLines } from '../../services/pdfText';
+import { destCode, destIso, itemFromReference, loadHsReference, matchReference, refById } from '../../services/hsReference';
 import { ddtNumberFromName, parseDdtText } from '../../services/ddtParser';
 
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -78,6 +79,7 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
     const [freight, setFreight] = useState('');
     const [terms, setTerms] = useState('DAP');
     const [catalog, setCatalog] = useState([]);
+    const [refs, setRefs] = useState([]); // tabela HS de referência
 
     useEffect(() => {
         let alive = true;
@@ -88,6 +90,7 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
                 setSignLoaded(true);
             });
         loadExportCatalog().then((c) => alive && setCatalog(c)).catch(() => {});
+        loadHsReference().then((r) => alive && setRefs(r)).catch(() => {});
         return () => { alive = false; };
     }, []);
 
@@ -198,7 +201,13 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
                     ...emptyItem(), code: it.code, qty: String(it.qty).replace('.', ','), unit_value: it.unit_value.toFixed(2).replace('.', ','),
                     invoice_description: it.description, hs_invoice: it.hs_code,
                 };
-                if (!m) return { ...base, description: it.description, hs_code: it.hs_code };
+                if (!m) {
+                    // fora do catálogo: a linha mais parecida da tabela HS, a confirmar
+                    const ref = matchReference(it.description, refs);
+                    if (!ref) return { ...base, description: it.description, hs_code: it.hs_code };
+                    suggested += 1;
+                    return { ...base, ...itemFromReference(ref), unconfirmed: true };
+                }
                 if (m.sure) matched += 1; else suggested += 1;
                 // pelo nome é palpite: fica marcado até alguém confirmar o produto
                 return { ...base, ...itemFromCatalog(m.row, it.description), unconfirmed: !m.sure };
@@ -252,7 +261,8 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
                     consignee: shipTo,
                     buyer,
                     buyerRole,
-                    items: goods,
+                    items: goods.map((g) => ({ ...g, dest_code: destCode(refById(refs, g.hs_ref), destIso(shipTo.country))?.code || '' })),
+                    destIso: destIso(shipTo.country),
                     freight: freightValue,
                     terms: terms.trim(),
                     parcels: boxes,
@@ -453,7 +463,7 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
                             </div>
                         )}
 
-                        <ItemsEditor items={items} setItems={setItems} catalog={catalog} extraTotal={freightValue} withCode />
+                        <ItemsEditor items={items} setItems={setItems} catalog={catalog} refs={refs} destIso={destIso((otherAddress ? forwarder : consignee).country)} extraTotal={freightValue} withCode />
 
                         <div className="grid grid-cols-2 gap-3">
                             <Input label={t('exp.ci.freight')} inputMode="decimal" value={freight} onChange={(e) => setFreight(e.target.value)} placeholder="0,00" />
