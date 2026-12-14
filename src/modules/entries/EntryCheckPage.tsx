@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, Plus, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AgentInput } from "@/modules/agents/AgentInput";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -192,7 +193,7 @@ export default function EntryCheckPage() {
           )}
           <div className="grid grid-cols-2 gap-4">
             <Field label={t("ec.arrival")}><Input type="date" value={draft.arrival_date} onChange={(e) => set("arrival_date", e.target.value)} /></Field>
-            <Field label={t("ec.agent")}><Input value={draft.agent ?? ""} onChange={(e) => set("agent", e.target.value)} /></Field>
+            <Field label={t("ec.agent")}><AgentInput value={draft.agent ?? ""} onChange={(e) => set("agent", e.target.value)} /></Field>
             <Field label={t("ec.model")}><Input value={draft.bike_model ?? ""} onChange={(e) => set("bike_model", e.target.value)} /></Field>
             <Field label={t("ec.size")}><Input value={draft.size ?? ""} onChange={(e) => set("size", e.target.value)} /></Field>
           </div>

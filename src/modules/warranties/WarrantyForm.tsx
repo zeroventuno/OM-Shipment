@@ -13,6 +13,7 @@ import {
     FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { AgentInput } from "@/modules/agents/AgentInput";
 import { Textarea } from "@/components/ui/textarea";
 import {
     Select,
@@ -154,7 +155,7 @@ export default function WarrantyForm({ onSubmit, onCancel, defaultValues, prefil
                                                 {t("Agent")} *
                                             </FormLabel>
                                             <FormControl>
-                                                <Input placeholder={t("Agent name")} {...field} className="bg-background border-muted/20 focus:ring-2 focus:ring-primary/20 transition-all" />
+                                                <AgentInput placeholder={t("Agent name")} {...field} className="bg-background border-muted/20 focus:ring-2 focus:ring-primary/20 transition-all" />
                                             </FormControl>
                                             <FormMessage />
                                         </FormItem>

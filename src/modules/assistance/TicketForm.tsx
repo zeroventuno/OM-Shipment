@@ -14,6 +14,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { AgentInput } from "@/modules/agents/AgentInput";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -131,7 +132,7 @@ export default function TicketForm({ onSubmit, onCancel, defaultValues, prefill,
               <FormItem>
                 <FormLabel>{t("Agent")}</FormLabel>
                 <FormControl>
-                  <Input placeholder={t("Agent name")} {...field} value={field.value ?? ""} data-testid="input-agent" />
+                  <AgentInput placeholder={t("Agent name")} {...field} value={field.value ?? ""} data-testid="input-agent" />
                 </FormControl>
                 <FormMessage />
               </FormItem>

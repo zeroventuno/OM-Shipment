@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AgentInput } from "@/modules/agents/AgentInput";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/modules/customers/fields";
@@ -60,6 +61,8 @@ function QuickForm({ open, onClose, title, hint, fields, initial, required, onCr
               <Field label={`${f.label}${required.includes(f.key) ? " *" : ""}`}>
                 {f.area ? (
                   <Textarea rows={3} value={v[f.key] ?? ""} onChange={(e) => setV((s) => ({ ...s, [f.key]: e.target.value }))} />
+                ) : f.key === "agent" ? (
+                  <AgentInput value={v.agent ?? ""} onChange={(e) => setV((s) => ({ ...s, agent: e.target.value }))} />
                 ) : (
                   <Input type={f.type ?? "text"} value={v[f.key] ?? ""} onChange={(e) => setV((s) => ({ ...s, [f.key]: e.target.value }))} />
                 )}

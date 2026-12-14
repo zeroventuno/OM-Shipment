@@ -98,27 +98,6 @@ const localWrite = (shipments) => {
 };
 
 export const storageService = {
-    /** Agentes já usados em envios e garantias, sem repetir maiúsculas/minúsculas. */
-    getAgents: async () => {
-        if (!supabase) return [];
-        const [shipments, warranties] = await Promise.all([
-            supabase.from('shipments').select('agent').not('agent', 'is', null),
-            supabase.from('warranties').select('agent'),
-        ]);
-        if (shipments.error) throw shipments.error;
-        if (warranties.error) throw warranties.error;
-        const byKey = new Map();
-        for (const { agent } of [...shipments.data, ...warranties.data]) {
-            const name = (agent || '').trim();
-            if (!name) continue;
-            const key = name.toLowerCase();
-            // Prefere a grafia "Michele" a "MICHELE" ou "michele".
-            const pretty = name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
-            if (!byKey.has(key)) byKey.set(key, pretty);
-        }
-        return [...byKey.values()].sort((a, b) => a.localeCompare(b));
-    },
-
     getShipments: async () => {
         if (!supabase) return localRead();
 

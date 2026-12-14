@@ -17,6 +17,7 @@ import { useQuery } from '@tanstack/react-query';
 import { BOX_PRESETS_KEY } from '@/modules/boxes/api';
 import { DEFAULTS, carriersFor, optionLabel, startQuotes, useListOptions, withCurrent } from '@/modules/lists/api';
 import { ListOptionsButton } from '@/modules/lists/ListOptionsButton';
+import { useAgentNames } from '@/modules/agents/AgentInput';
 import { useTranslation } from 'react-i18next';
 import { COUNTRIES, countryLabel } from '../data/countries';
 import { analyzeQuotes, calculateProfit } from '../utils/quotes';
@@ -86,7 +87,7 @@ export default function NewShipment() {
     // fatura carregada no topo: cliente lido para sugerir o cadastro
     const [invoiceCustomer, setInvoiceCustomer] = useState(null);
     const [invoiceRead, setInvoiceRead] = useState(null); // 'fail' | null
-    const [agents, setAgents] = useState([]);
+    const agents = useAgentNames();
     // mesma consulta da janela "Modifica lista": caixa nova aparece na hora
     const { data: boxPresets = [] } = useQuery({ queryKey: BOX_PRESETS_KEY, queryFn: loadBoxPresets });
 
@@ -192,14 +193,13 @@ export default function NewShipment() {
                     }));
                 }
 
-                // Assistências, garantias e agentes para o vínculo. Opcional: se
+                // Assistências e garantias para o vínculo. Opcional: se
                 // falhar, o formulário continua funcionando como antes.
                 try {
-                    const [tickets, warranties, agentList] = await Promise.all([
-                        listTickets(), listWarranties(), storageService.getAgents()
+                    const [tickets, warranties] = await Promise.all([
+                        listTickets(), listWarranties()
                     ]);
                     setProcesses({ tickets, warranties });
-                    setAgents(agentList);
                 } catch (err) {
                     console.error('Failed to load assistance/warranties:', err);
                 }
