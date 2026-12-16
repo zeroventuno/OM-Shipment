@@ -6,6 +6,7 @@ import { Camera, FileCheck, Pencil, Trash2, Truck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/Button';
 import { countryLabel } from '../data/countries';
+import { trackingUrl } from '@/modules/requests/api';
 
 const PAGE = 30;
 const ICON_BUTTON = 'h-11 w-11 flex items-center justify-center rounded-full text-foreground active:bg-secondary disabled:text-gray-300';
@@ -79,9 +80,9 @@ export default function ReportShipmentList({ shipments, selectedItems, onSelectA
 
                         <div className="flex items-center gap-0.5 p-1">
                             {s.trackingCode ? (
-                                <button type="button" id={`track-${s.id}`} data-num={s.trackingCode} className={cn('tracking-trigger', ICON_BUTTON)} aria-label={`${t('Tracking')} ${s.trackingCode}`}>
+                                <a href={trackingUrl(s.selectedQuote?.carrier, s.trackingCode)} target="_blank" rel="noopener noreferrer" className={ICON_BUTTON} aria-label={`${t('Tracking')} ${s.trackingCode}`}>
                                     <Truck className="h-5 w-5" />
-                                </button>
+                                </a>
                             ) : (
                                 <button type="button" disabled className={ICON_BUTTON} aria-label={t('No tracking')}><Truck className="h-5 w-5" /></button>
                             )}

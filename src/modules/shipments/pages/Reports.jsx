@@ -12,6 +12,7 @@ import { storageService } from '../services/storage';
 import { useTranslation } from 'react-i18next';
 import { countryLabel } from '../data/countries';
 import { buildPodPdf, downloadPdf } from '../services/podExport';
+import { trackingUrl } from '@/modules/requests/api';
 import * as XLSX from 'xlsx';
 
 export default function Reports() {
@@ -29,41 +30,6 @@ export default function Reports() {
 
     useEffect(() => {
         loadShipments();
-
-        // 17track script integration
-        const scriptId = '17track-script';
-        if (!document.getElementById(scriptId)) {
-            const script = document.createElement('script');
-            script.id = scriptId;
-            script.src = 'https://www.17track.net/externalcall.js';
-            script.async = true;
-            document.body.appendChild(script);
-        }
-
-        const handleTrackingClick = (e) => {
-            const trigger = e.target.closest('.tracking-trigger');
-            if (trigger) {
-                e.preventDefault();
-                const num = trigger.getAttribute('data-num');
-                const elementId = trigger.id;
-
-                if (window.YQV5) {
-                    window.YQV5.trackSingleF1({
-                        YQ_ElementId: elementId,
-                        YQ_Num: num,
-                        YQ_Fc: "0",
-                        YQ_Lang: "it",
-                        YQ_Height: 560
-                    });
-                }
-            }
-        };
-
-        document.addEventListener('click', handleTrackingClick);
-
-        return () => {
-            document.removeEventListener('click', handleTrackingClick);
-        };
     }, []);
 
     const loadShipments = async () => {
@@ -619,14 +585,16 @@ export default function Reports() {
                                         <td className="hidden md:table-cell px-2 py-2">
                                             <div className="flex justify-center">
                                                 {shipment.trackingCode ? (
-                                                    <button
-                                                        id={`track-${shipment.id}`}
-                                                        className="tracking-trigger text-foreground hover:text-muted-foreground transition-colors p-1"
-                                                        data-num={shipment.trackingCode}
+                                                    <a
+                                                        href={trackingUrl(shipment.selectedQuote?.carrier, shipment.trackingCode)}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="text-foreground hover:text-muted-foreground transition-colors p-1"
                                                         title={shipment.trackingCode}
+                                                        aria-label={`${t('Tracking')} ${shipment.trackingCode}`}
                                                     >
                                                         <Truck className="h-4 w-4" />
-                                                    </button>
+                                                    </a>
                                                 ) : (
                                                     <Truck className="h-4 w-4 text-gray-200" title={t('No tracking')} />
                                                 )}
