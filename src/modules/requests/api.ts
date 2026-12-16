@@ -253,13 +253,16 @@ export function splitCarrier(carrier: string | null | undefined) {
 
 /**
  * Página de rastreio da transportadora; para as que não têm link direto
- * confiável (BRT, SDA, outras), o 17TRACK, que reconhece o código sozinho.
+ * confiável, o 17TRACK, que reconhece o código sozinho. SDA e Poste
+ * Italiane usam a busca da Poste (o site da SDA já redireciona para lá).
  */
 export function trackingUrl(courier: string | null | undefined, code: string | null | undefined): string | null {
   const c = (code || "").replace(/\s+/g, "");
   if (!c) return null;
   const n = encodeURIComponent(c);
-  switch ((courier || "").trim().toLowerCase()) {
+  const k = (courier || "").trim().toLowerCase();
+  if (/\bsda\b|poste/.test(k)) return `https://www.poste.it/cerca/index.html#/risultati-spedizioni/${n}`;
+  switch (k) {
     case "tnt": return `https://www.tnt.it/tracking/getTrack.html?wt=1&consigNos=${n}`;
     case "dhl": return `https://www.dhl.com/it-it/home/tracking/tracking-express.html?submit=1&tracking-id=${n}`;
     case "ups": return `https://www.ups.com/track?loc=it_IT&tracknum=${n}`;
