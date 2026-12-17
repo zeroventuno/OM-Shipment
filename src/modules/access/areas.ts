@@ -5,7 +5,7 @@ import type { MyAccess } from "./api";
  * O que não está desligado fica ligado. Ferie tem níveis à parte.
  */
 
-export const AREA_KEYS = ["spedizioni", "assistenza", "garanzie", "richieste", "clienti", "referenti", "report"] as const;
+export const AREA_KEYS = ["spedizioni", "assistenza", "garanzie", "richieste", "clienti", "referenti", "magazzino", "report"] as const;
 export type AreaKey = (typeof AREA_KEYS)[number];
 
 /** Começo do endereço de cada área. */
@@ -16,6 +16,7 @@ export const AREA_PATHS: Record<AreaKey, string> = {
   richieste: "/service-requests",
   clienti: "/customers",
   referenti: "/contacts",
+  magazzino: "/magazzino",
   report: "/report",
 };
 

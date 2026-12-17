@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { LogOut, X, LayoutGrid, Truck, Wrench, ShieldCheck, Inbox, Users, Contact, FileBarChart, Link2, BookOpen, Palmtree, KeyRound, PackageCheck, Trophy, Calculator, Bike, type LucideIcon } from 'lucide-react';
+import { LogOut, X, LayoutGrid, Truck, Wrench, ShieldCheck, Inbox, Users, Contact, FileBarChart, Link2, BookOpen, Palmtree, KeyRound, PackageCheck, Warehouse, Trophy, Calculator, Bike, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
@@ -59,6 +59,7 @@ export const AREAS: Area[] = [
     { icon: Inbox, label: 'nav.serviceRequests', to: '/service-requests', areaKey: 'richieste' },
     { icon: Users, label: 'nav.customers', to: '/customers', areaKey: 'clienti' },
     { icon: Contact, label: 'nav.contacts', to: '/contacts', areaKey: 'referenti' },
+    { icon: Warehouse, label: 'nav.magazzino', to: '/magazzino', areaKey: 'magazzino' },
     { icon: PackageCheck, label: 'nav.entries', to: '/entries', menuOnly: true },
     { icon: Bike, label: 'tm.menu', to: '/team', menuOnly: true, teamOnly: true },
     { icon: Palmtree, label: 'nav.ferie', to: '/ferie', menuOnly: true, ferieOnly: true },

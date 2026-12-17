@@ -16,7 +16,7 @@ describe("áreas por login", () => {
   it("manda para a primeira área ligada", () => {
     expect(firstAllowedPath({ admin: false, ferie: "none", areas: {} })).toBe("/shipments");
     expect(firstAllowedPath({ admin: false, ferie: "none", areas: { spedizioni: false } })).toBe("/assistance");
-    const allOff = { spedizioni: false, assistenza: false, garanzie: false, richieste: false, clienti: false, referenti: false };
+    const allOff = { spedizioni: false, assistenza: false, garanzie: false, richieste: false, clienti: false, referenti: false, magazzino: false };
     expect(firstAllowedPath({ admin: false, ferie: "view", areas: allOff })).toBe("/ferie");
     expect(firstAllowedPath({ admin: false, ferie: "none", areas: allOff })).toBe("/no-access");
   });
