@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkInvoice, controlRows, familyPrefix, mexalRows, parseAmount, parseDate, parseSram, toEur } from "./invoice";
+import { checkInvoice, controlGroups, controlRows, groupOf, familyPrefix, mexalRows, parseAmount, parseDate, parseSram, toEur } from "./invoice";
 
 // Trecho de uma fatura SRAM como o pdf.js devolve (linhas), sem os dados bancários.
 const SRAM = `Page
@@ -91,6 +91,17 @@ describe("fatura SRAM digital", () => {
     const groups = controlRows(inv.lines, label);
     expect(groups.map((g) => g.family)).toEqual(["Deragliatori", "Guarniture"]);
     expect(groups[0].rows).toEqual([{ family: "Deragliatori", code: "00.7018.534.010", description: "ED RED AXS E1 SJD FRT/LFT F20 1300", qty: 24 }]);
+  });
+  it("conferência: grupo RED, RED XPLR, FORCE… e dentro o tipo de item", () => {
+    expect(groupOf("FC RED 1 E1 XPLR DUB WIDE 170 DM 42")).toBe("RED XPLR");
+    expect(groupOf("ED FORCE AXS E1 SJD FRT/LFT F20 1300")).toBe("FORCE");
+    expect(groupOf("CN 12V")).toBe("");
+    const mk = (code: string, description: string) => ({ pos: "", code, description, family: description.split(" ")[0], qty: 1, unit_price: 1, amount: 1, hs: null, origin: null });
+    const g = controlGroups([
+      mk("5", "FC RIVAL 1 E1 XPLR DUB"), mk("4", "ED FORCE AXS"), mk("1", "FC RED PM E1"), mk("3", "FC RED 1 E1 XPLR"), mk("2", "ED RED AXS"), mk("6", "XX 12V"),
+    ], (p) => p);
+    expect(g.map((x) => x.group)).toEqual(["RED", "RED XPLR", "FORCE", "RIVAL XPLR", ""]);
+    expect(g[0].families.map((f) => f.family)).toEqual(["ED", "FC"]);
   });
   it("Mexal: uma linha por linha da fatura, com o valor em € pelo câmbio", () => {
     const rows = mexalRows({ ...inv, exchange_rate: 1.17 }, (p) => p);

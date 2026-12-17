@@ -115,7 +115,7 @@ export default function InvoicePage() {
     title: t("pdf.title"), invoice: t("pdf.invoice"), order: t("mg.orderRef"), deliveryNote: t("mg.deliveryNote"), supplierOrder: t("mg.supplierOrder"),
     packages: t("mg.packages"), weight: t("mg.grossWeight"), net: t("pdf.net"), total: t("mg.total"), items: t("pdf.items"), codes: t("pdf.codes"),
     pieces: t("pdf.pieces"), delivery: t("mg.incoterm"), code: t("mg.code"), description: t("mg.description"), qty: t("mg.qty"),
-    checkedBy: t("pdf.checkedBy"), date: t("pdf.date"),
+    checkedBy: t("pdf.checkedBy"), date: t("pdf.date"), otherGroup: t("pdf.otherGroup"), codeOne: t("pdf.codeOne"),
   };
   const famValue = (p: string) => famEdits[p] ?? labels[p] ?? "";
 

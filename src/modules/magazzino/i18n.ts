@@ -85,6 +85,8 @@ const it = {
   "pdf.net": "netto",
   "pdf.checkedBy": "Controllato da",
   "pdf.date": "Data",
+  "pdf.otherGroup": "Altri articoli",
+  "pdf.codeOne": "codice",
 };
 
 const pt: Record<keyof typeof it, string> = {
@@ -172,6 +174,8 @@ const pt: Record<keyof typeof it, string> = {
   "pdf.net": "líquido",
   "pdf.checkedBy": "Conferido por",
   "pdf.date": "Data",
+  "pdf.otherGroup": "Outros itens",
+  "pdf.codeOne": "código",
 };
 
 export const magazzinoResources = { it, pt };

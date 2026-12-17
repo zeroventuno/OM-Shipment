@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { controlRows, mexalRows, type ReadInvoice } from "./invoice";
+import { controlGroups, mexalRows, type ReadInvoice } from "./invoice";
 
 /*
  * Saídas da fatura: o Excel para importar no Mexal (uma linha por linha da
@@ -30,6 +30,7 @@ function fit(text: string, font: PDFFont, size: number, max: number) {
   return `${s}…`;
 }
 
+const nCodes = (n: number, l: Record<string, string>) => `${n} ${n === 1 ? l.codeOne : l.codes}`;
 const fmtQty = (n: number) => (Number.isInteger(n) ? String(n) : n.toLocaleString("it-IT", { maximumFractionDigits: 3 }));
 const fmtMoney = (n: number | null, cur: string) => (n == null ? "—" : `${n.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`);
 
@@ -40,7 +41,8 @@ export async function buildControlPdf(inv: Inv, familyLabel: (p: string) => stri
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const W = 595.28, H = 841.89, M = 36;
   const ink = rgb(0.1, 0.1, 0.1), mute = rgb(0.45, 0.45, 0.45), line = rgb(0.82, 0.82, 0.82), band = rgb(0.93, 0.93, 0.93);
-  const groups = controlRows(inv.lines, familyLabel);
+  const groups = controlGroups(inv.lines, familyLabel);
+  const allFamilies = groups.flatMap((g) => g.families);
   const pages: PDFPage[] = [];
   let page!: PDFPage;
   let y = 0;
@@ -56,8 +58,8 @@ export async function buildControlPdf(inv: Inv, familyLabel: (p: string) => stri
     y -= 46;
     if (first) {
       const m = inv.meta ?? {};
-      const pieces = groups.reduce((s, g) => s + g.rows.reduce((t, r) => t + r.qty, 0), 0);
-      const items = groups.reduce((s, g) => s + g.rows.length, 0);
+      const pieces = allFamilies.reduce((s, g) => s + g.rows.reduce((t, r) => t + r.qty, 0), 0);
+      const items = allFamilies.reduce((s, g) => s + g.rows.length, 0);
       const facts: [string, string][] = [
         [labels.order, [m.order_ref, m.order_date && itDate(m.order_date)].filter(Boolean).join(" · ") || "—"],
         [labels.deliveryNote, [m.delivery_note, m.delivery_date && itDate(m.delivery_date)].filter(Boolean).join(" · ") || "—"],
@@ -65,7 +67,7 @@ export async function buildControlPdf(inv: Inv, familyLabel: (p: string) => stri
         [labels.packages, m.packages != null ? String(m.packages) : "—"],
         [labels.weight, [m.gross_weight != null && `${fmtQty(m.gross_weight)} kg`, m.net_weight != null && `${labels.net} ${fmtQty(m.net_weight)} kg`].filter(Boolean).join(" · ") || "—"],
         [labels.total, fmtMoney(inv.total, inv.currency)],
-        [labels.items, `${items} ${labels.codes} · ${fmtQty(pieces)} ${labels.pieces}`],
+        [labels.items, `${nCodes(items, labels)} · ${fmtQty(pieces)} ${labels.pieces}`],
         [labels.delivery, m.incoterm || "—"],
       ];
       const colW = (W - 2 * M) / 4;
@@ -98,26 +100,37 @@ export async function buildControlPdf(inv: Inv, familyLabel: (p: string) => stri
   };
 
   header(true);
-  for (const g of groups) {
-    need(22 + rowH * 2);
-    const total = g.rows.reduce((s, r) => s + r.qty, 0);
-    page.drawRectangle({ x: M, y: y - 18, width: W - 2 * M, height: 18, color: band });
-    page.drawText(fit(g.family, bold, 10.5, W - 2 * M - 140), { x: M + 6, y: y - 13, size: 10.5, font: bold, color: ink });
-    const sub = ansi(`${g.rows.length} ${labels.codes} · ${fmtQty(total)} ${labels.pieces}`);
-    page.drawText(sub, { x: W - M - 6 - font.widthOfTextAtSize(sub, 8.5), y: y - 12.5, size: 8.5, font, color: mute });
-    y -= 22;
-    tableHead();
-    for (const r of g.rows) {
-      need(rowH);
-      page.drawRectangle({ x: colBox, y: y - 12, width: 10, height: 10, borderColor: ink, borderWidth: 0.8 });
-      page.drawText(fit(r.code, bold, 9.5, colDesc - colCode - 8), { x: colCode, y: y - 10.5, size: 9.5, font: bold, color: ink });
-      page.drawText(fit(r.description, font, 9, colQty - colDesc - 50), { x: colDesc, y: y - 10.5, size: 9, font, color: ink });
-      const q = fmtQty(r.qty);
-      page.drawText(q, { x: colQty - bold.widthOfTextAtSize(q, 11), y: y - 11, size: 11, font: bold, color: ink });
-      page.drawLine({ start: { x: M, y: y - rowH + 2 }, end: { x: W - M, y: y - rowH + 2 }, thickness: 0.4, color: line });
-      y -= rowH;
+  const dark = rgb(0.12, 0.12, 0.12), white = rgb(1, 1, 1);
+  for (const grp of groups) {
+    const gRows = grp.families.flatMap((f) => f.rows);
+    need(26 + 22 + 16 + rowH * 2);
+    page.drawRectangle({ x: M, y: y - 22, width: W - 2 * M, height: 22, color: dark });
+    page.drawText(fit(grp.group || labels.otherGroup, bold, 13, W - 2 * M - 160), { x: M + 8, y: y - 16, size: 13, font: bold, color: white });
+    const gsub = ansi(`${nCodes(gRows.length, labels)} · ${fmtQty(gRows.reduce((t, r) => t + r.qty, 0))} ${labels.pieces}`);
+    page.drawText(gsub, { x: W - M - 8 - font.widthOfTextAtSize(gsub, 9), y: y - 15, size: 9, font, color: white });
+    y -= 28;
+    for (const g of grp.families) {
+      need(20 + 16 + rowH * 2);
+      const total = g.rows.reduce((s, r) => s + r.qty, 0);
+      page.drawRectangle({ x: M, y: y - 17, width: W - 2 * M, height: 17, color: band });
+      page.drawText(fit(g.family, bold, 10, W - 2 * M - 140), { x: M + 6, y: y - 12.5, size: 10, font: bold, color: ink });
+      const sub = ansi(`${nCodes(g.rows.length, labels)} · ${fmtQty(total)} ${labels.pieces}`);
+      page.drawText(sub, { x: W - M - 6 - font.widthOfTextAtSize(sub, 8.5), y: y - 12, size: 8.5, font, color: mute });
+      y -= 20;
+      tableHead();
+      for (const r of g.rows) {
+        need(rowH);
+        page.drawRectangle({ x: colBox, y: y - 12, width: 10, height: 10, borderColor: ink, borderWidth: 0.8 });
+        page.drawText(fit(r.code, bold, 9.5, colDesc - colCode - 8), { x: colCode, y: y - 10.5, size: 9.5, font: bold, color: ink });
+        page.drawText(fit(r.description, font, 9, colQty - colDesc - 50), { x: colDesc, y: y - 10.5, size: 9, font, color: ink });
+        const q = fmtQty(r.qty);
+        page.drawText(q, { x: colQty - bold.widthOfTextAtSize(q, 11), y: y - 11, size: 11, font: bold, color: ink });
+        page.drawLine({ start: { x: M, y: y - rowH + 2 }, end: { x: W - M, y: y - rowH + 2 }, thickness: 0.4, color: line });
+        y -= rowH;
+      }
+      y -= 8;
     }
-    y -= 10;
+    y -= 8;
   }
 
   need(40);

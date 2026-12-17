@@ -207,6 +207,43 @@ export function controlRows(lines: InvoiceLine[], familyLabel: (prefix: string) 
     .map(([family, rows]) => ({ family, rows: rows.sort((a, b) => a.code.localeCompare(b.code, "it", { numeric: true })) }));
 }
 
+/** Ordem dos grupos SRAM, do topo para baixo; os outros vêm depois, na ordem da fatura. */
+const GROUP_ORDER = ["RED", "FORCE", "RIVAL", "APEX"];
+
+/**
+ * Grupo do componente pela descrição: a palavra depois do tipo
+ * ("FC RED 1 E1 XPLR…" → RED) e, se a descrição tiver XPLR, a versão XPLR
+ * logo depois do grupo ("RED XPLR"). Sem grupo reconhecível: "".
+ */
+export function groupOf(description: string): string {
+  const words = (description || "").trim().toUpperCase().split(/\s+/);
+  const g = words[1] ?? "";
+  if (!/^[A-Z]{2,}$/.test(g)) return "";
+  return words.includes("XPLR") && g !== "XPLR" ? `${g} XPLR` : g;
+}
+
+export interface ControlGroup { group: string; families: { family: string; rows: ControlRow[] }[] }
+
+/** Conferência: primeiro por grupo (RED, RED XPLR, FORCE…), dentro dele por tipo de item. */
+export function controlGroups(lines: InvoiceLine[], familyLabel: (prefix: string) => string): ControlGroup[] {
+  const seen: string[] = [];
+  const byGroup = new Map<string, InvoiceLine[]>();
+  for (const l of lines) {
+    const g = groupOf(l.description);
+    if (!byGroup.has(g)) { byGroup.set(g, []); seen.push(g.split(" ")[0]); }
+    byGroup.get(g)!.push(l);
+  }
+  const rank = (g: string) => {
+    const base = g.split(" ")[0];
+    const known = GROUP_ORDER.indexOf(base);
+    const major = !g ? 1e6 : known >= 0 ? known : GROUP_ORDER.length + seen.indexOf(base);
+    return major * 2 + (g.endsWith(" XPLR") ? 1 : 0);
+  };
+  return [...byGroup.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b))
+    .map(([group, ls]) => ({ group, families: controlRows(ls, familyLabel) }));
+}
+
 /** Linhas para o Excel do Mexal: exatamente como na fatura, uma por linha, com os valores em €. */
 export function mexalRows(inv: ReadInvoice & { exchange_rate: number | null }, familyLabel: (prefix: string) => string) {
   return inv.lines.map((l, i) => ({
