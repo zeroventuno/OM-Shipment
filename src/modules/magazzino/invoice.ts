@@ -279,3 +279,57 @@ export function mexalRows(inv: ReadInvoice & { exchange_rate: number | null }, f
     Origine: l.origin ?? "",
   }));
 }
+
+// ---------------------------------------------------------------- Mexal CSV
+
+/** Número do BF no Mexal: os 6 últimos dígitos do número da fatura (SRAM 47236763 → 236763). */
+export function mexalDocNumber(invoiceNumber: string | null | undefined): string {
+  const digits = String(invoiceNumber ?? "").replace(/\D/g, "");
+  return digits.slice(-6).replace(/^0+(?=\d)/, "");
+}
+
+const itNum = (n: number, decimals: number) => n.toFixed(decimals).replace(".", ",");
+
+export interface MexalOptions {
+  /** Conto del fornitore nel Mexal (SRAM = 60100358). */
+  account: string;
+  /** Numero del BF; di solito mexalDocNumber(invoice_number). */
+  number: string;
+  /** Default come nel BF esportato: BF, serie 1, sezione 1, magazzino 2, IVA 22. */
+  sigla?: string; serie?: string; sezione?: string; magazzino?: string; aliquota?: string;
+}
+
+/**
+ * Os 2 CSV do Import CSV > Movimenti di magazzino (testate e righe), com os
+ * mesmos cabeçalhos do export do Mexal. Só o necessário é preenchido: coluna
+ * vazia o Mexal ignora. Uma linha por linha da fatura, preço em € (3 casas).
+ */
+export function mexalCsv(inv: ReadInvoice & { exchange_rate: number | null }, opts: MexalOptions, headers: { testate: readonly string[]; righe: readonly string[] }) {
+  const o = { sigla: "BF", serie: "1", sezione: "1", magazzino: "2", aliquota: "22", ...opts };
+  if (!/^\d{1,12}$/.test(o.account)) throw new Error("mexal_account");
+  if (!/^\d{1,9}$/.test(o.number)) throw new Error("mexal_number");
+  if (!inv.invoice_date) throw new Error("mexal_date");
+  if (inv.currency !== "EUR" && !inv.exchange_rate) throw new Error("mexal_rate");
+  const [y, m, d] = inv.invoice_date.split("-");
+  const date = `${d}${m}${y}`;
+  const key = { _MMSIG: o.sigla, _MMSER: o.serie, _MMSAZ: o.sezione, _MMNUM: o.number, _MMCLI: o.account, NUMTEST: "1", _MMDAT: date };
+  const line = (cols: readonly string[], values: Record<string, string>) =>
+    cols.map((c) => (values[c] ?? "").replace(/;/g, ",")).join(";");
+
+  const head = line(headers.testate, {
+    ...key, _MMMSI: o.sigla, _MMMSE: o.serie, _MMMNU: o.number, _MMMDA: date,
+    _MMEST: "1", _MMMAG: o.magazzino, _MMEVE: "1,000000", _MMEVC: "1,000000",
+  });
+  const rows = inv.lines.map((l, i) => {
+    const price = toEur(l.unit_price, inv.currency, inv.exchange_rate, 3) ?? 0;
+    const value = toEur(l.amount, inv.currency, inv.exchange_rate, 2) ?? 0;
+    const qty = itNum(Number(l.qty) || 0, 2);
+    return line(headers.righe, {
+      ...key, _MMTPR: "R", TIPART: "1", CODARTDES: l.code.trim(), QTA: qty, QTAREAL: qty, DECQTA: "2",
+      _MMPRZ: itNum(price, 3), PRZREAL: itNum(price, 3), VALREAL: itNum(value, 2), _MMALI: ` ${o.aliquota}`.padEnd(5), // como no export: " 22  "
+      _MMRMAG: o.magazzino, _MMNCRERIGA: String(i + 1), _MMNCRIGAORI: String(i + 1),
+    });
+  });
+  const csv = (cols: readonly string[], body: string[]) => [cols.join(";"), ...body].join("\r\n") + "\r\n";
+  return { testate: csv(headers.testate, [head]), righe: csv(headers.righe, rows) };
+}

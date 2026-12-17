@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Check, FileSpreadsheet, FileText, Loader2, Plus, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, Download, FileSpreadsheet, FileText, Loader2, Plus, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { FAMILIES_KEY, INVOICES_KEY, deleteInvoice, getInvoice, invoiceFileUrl, listFamilies, markDone, readStoredInvoice, saveFamily, updateInvoice, type PurchaseInvoice } from "./api";
-import { downloadControlPdf, downloadMexalExcel } from "./exports";
-import { checkInvoice, familyPrefix, parseInput, toEur, type InvoiceLine, type InvoiceMeta } from "./invoice";
+import { FAMILIES_KEY, INVOICES_KEY, MEXAL_SUPPLIERS_KEY, deleteInvoice, getMexalAccount, saveMexalAccount, getInvoice, invoiceFileUrl, listFamilies, markDone, readStoredInvoice, saveFamily, updateInvoice, type PurchaseInvoice } from "./api";
+import { downloadControlPdf, downloadMexalCsv, downloadMexalExcel } from "./exports";
+import { checkInvoice, familyPrefix, mexalDocNumber, parseInput, toEur, type InvoiceLine, type InvoiceMeta } from "./invoice";
 import { StatusBadge, readErrorText } from "./MagazzinoPage";
 
 const fmt = (n: number | null | undefined, d = 2) => (n == null ? "—" : n.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -58,6 +58,10 @@ export default function InvoicePage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [famEdits, setFamEdits] = useState<Record<string, string>>({});
+  const supplierName = inv.data?.supplier ?? null;
+  const mexalAcc = useQuery({ queryKey: [...MEXAL_SUPPLIERS_KEY, supplierName], queryFn: () => getMexalAccount(supplierName), enabled: !!supplierName });
+  const [account, setAccount] = useState<string | null>(null);
+  const [docNumber, setDocNumber] = useState<string | null>(null);
 
   useEffect(() => {
     if (inv.data && !dirty) setDraft(draftOf(inv.data));
@@ -117,6 +121,16 @@ export default function InvoicePage() {
     pieces: t("pdf.pieces"), delivery: t("mg.incoterm"), code: t("mg.code"), description: t("mg.description"), qty: t("mg.qty"),
     checkedBy: t("pdf.checkedBy"), date: t("pdf.date"), otherGroup: t("pdf.otherGroup"), codeOne: t("pdf.codeOne"),
   };
+  const accountValue = account ?? mexalAcc.data ?? "";
+  const numberValue = docNumber ?? mexalDocNumber(draft.invoice_number);
+  const mexalMissing = !draft.lines.length ? "lines" : !draft.invoice_date ? "date" : !isEur && !draft.exchange_rate ? "rate" : !/^\d{1,12}$/.test(accountValue) ? "account" : !/^\d{1,9}$/.test(numberValue) ? "number" : null;
+  const exportCsv = () => run("csv", async () => {
+    if (draft.supplier && accountValue !== (mexalAcc.data ?? "")) {
+      await saveMexalAccount(draft.supplier, accountValue);
+      await qc.invalidateQueries({ queryKey: MEXAL_SUPPLIERS_KEY });
+    }
+    await downloadMexalCsv(exportsInv, { account: accountValue, number: numberValue });
+  });
   const famValue = (p: string) => famEdits[p] ?? labels[p] ?? "";
 
   return (
@@ -168,6 +182,19 @@ export default function InvoicePage() {
           <Field label={t("mg.netWeight")}><NumField value={draft.meta.net_weight ?? null} onChange={(n) => setMeta({ net_weight: n })} /></Field>
           <Field label={t("mg.incoterm")}><Input value={draft.meta.incoterm ?? ""} onChange={(e) => setMeta({ incoterm: e.target.value || null })} /></Field>
           <Field label={t("mg.payment")}><Input value={draft.meta.payment_terms ?? ""} onChange={(e) => setMeta({ payment_terms: e.target.value || null })} /></Field>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-border bg-card p-5">
+        <h2 className="text-sm font-semibold">{t("mg.mexal")}</h2>
+        <p className="mb-4 text-sm text-muted-foreground">{t("mg.mexalHint")}</p>
+        <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label={t("mg.mexalAccount")}><Input inputMode="numeric" value={accountValue} onChange={(e) => setAccount(e.target.value.replace(/\D/g, ""))} placeholder="60100358" className="font-mono" /></Field>
+          <Field label={t("mg.mexalNumber")}><Input inputMode="numeric" value={numberValue} onChange={(e) => setDocNumber(e.target.value.replace(/\D/g, ""))} className="font-mono" /></Field>
+          <div className="flex flex-col gap-1.5 lg:col-span-2">
+            <Button onClick={exportCsv} disabled={!!mexalMissing || dirty || !!busy}>{busy === "csv" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}{t("mg.mexalCsv")}</Button>
+            <span className="text-xs text-muted-foreground">{dirty ? t("mg.mexalSaveFirst") : mexalMissing ? t(`mg.mexalMissing.${mexalMissing}`) : t("mg.mexalFiles", { n: numberValue })}</span>
+          </div>
         </div>
       </section>
 

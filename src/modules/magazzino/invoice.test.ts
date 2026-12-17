@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseInput, checkInvoice, controlGroups, controlRows, groupOf, familyPrefix, mexalRows, parseAmount, parseDate, parseSram, toEur } from "./invoice";
+import { MEXAL_RIGHE, MEXAL_TESTATE } from "./mexalHeaders";
+import { mexalCsv, mexalDocNumber, parseInput, checkInvoice, controlGroups, controlRows, groupOf, familyPrefix, mexalRows, parseAmount, parseDate, parseSram, toEur } from "./invoice";
 
 // Trecho de uma fatura SRAM como o pdf.js devolve (linhas), sem os dados bancários.
 const SRAM = `Page
@@ -125,4 +126,40 @@ it("número digitado: vírgula é sempre decimal (câmbio com 4–6 casas)", () 
   expect(parseInput("57.9")).toBe(57.9);
   expect(parseInput("23825")).toBe(23825);
   expect(parseInput("")).toBeNull();
+});
+
+describe("CSV para o Mexal (Import CSV > Movimenti di magazzino)", () => {
+  const headers = { testate: MEXAL_TESTATE, righe: MEXAL_RIGHE };
+  const inv = {
+    supplier: "SRAM Corporation Europe", invoice_number: "47236763", invoice_date: "2026-07-02", currency: "USD", total: 1987.08, meta: {}, exchange_rate: 1.17,
+    lines: [
+      { pos: "00010", code: "00.6118.680.021", description: "FC RED 1", family: "FC", qty: 4, unit_price: 496.77, amount: 1987.08, hs: null, origin: null },
+      { pos: "00020", code: "00.6118.680.021", description: "FC RED 1", family: "FC", qty: 1, unit_price: 500, amount: 500, hs: null, origin: null },
+    ],
+  };
+  const parse = (csv: string) => csv.trimEnd().split("\r\n").map((l) => l.split(";"));
+  it("número do BF: 6 últimos dígitos da fatura", () => {
+    expect(mexalDocNumber("47236763")).toBe("236763");
+    expect(mexalDocNumber("INV-0012")).toBe("12");
+  });
+  it("testate e righe com os cabeçalhos do Mexal, uma linha por linha da fatura", () => {
+    const { testate, righe } = mexalCsv(inv, { account: "60100358", number: "236763" }, headers);
+    const [th, t1] = parse(testate);
+    expect(th).toEqual([...MEXAL_TESTATE]);
+    expect(t1).toHaveLength(MEXAL_TESTATE.length);
+    const tv = Object.fromEntries(th.map((c, i) => [c, t1[i]]));
+    expect(tv).toMatchObject({ _MMSIG: "BF", _MMSER: "1", _MMSAZ: "1", _MMNUM: "236763", _MMCLI: "60100358", NUMTEST: "1", _MMDAT: "02072026", _MMMAG: "2" });
+    const [rh, ...rs] = parse(righe);
+    expect(rh).toEqual([...MEXAL_RIGHE]);
+    expect(rs).toHaveLength(2);
+    const r1 = Object.fromEntries(rh.map((c, i) => [c, rs[0][i]]));
+    expect(r1).toMatchObject({ _MMNUM: "236763", CODARTDES: "00.6118.680.021", QTA: "4,00", _MMPRZ: "424,590", VALREAL: "1698,36", _MMALI: " 22  ", _MMRMAG: "2", _MMNCRERIGA: "1" });
+    expect(Object.fromEntries(rh.map((c, i) => [c, rs[1][i]]))._MMNCRERIGA).toBe("2");
+    expect(testate.endsWith("\r\n")).toBe(true);
+  });
+  it("sem câmbio, conta ou data não gera", () => {
+    expect(() => mexalCsv({ ...inv, exchange_rate: null }, { account: "60100358", number: "1" }, headers)).toThrow("mexal_rate");
+    expect(() => mexalCsv(inv, { account: "", number: "1" }, headers)).toThrow("mexal_account");
+    expect(() => mexalCsv({ ...inv, invoice_date: null }, { account: "1", number: "1" }, headers)).toThrow("mexal_date");
+  });
 });

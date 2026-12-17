@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { controlGroups, mexalRows, type ReadInvoice } from "./invoice";
+import { controlGroups, mexalCsv, mexalRows, type MexalOptions, type ReadInvoice } from "./invoice";
 
 /*
  * Saídas da fatura: o Excel para importar no Mexal (uma linha por linha da
@@ -154,4 +154,26 @@ export async function downloadControlPdf(inv: Inv, familyLabel: (p: string) => s
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function downloadText(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=windows-1252" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Baixa os 2 CSV do Import CSV > Movimenti di magazzino: testate e righe. */
+export async function downloadMexalCsv(inv: Inv, opts: MexalOptions) {
+  const { MEXAL_TESTATE, MEXAL_RIGHE } = await import("./mexalHeaders");
+  const { testate, righe } = mexalCsv(inv, opts, { testate: MEXAL_TESTATE, righe: MEXAL_RIGHE });
+  const base = `${opts.sigla ?? "BF"}${opts.number}`;
+  downloadText(`${base}-testate.csv`, testate);
+  // segundo download um instante depois, para o navegador não juntar os dois
+  await new Promise((r) => setTimeout(r, 400));
+  downloadText(`${base}-righe.csv`, righe);
 }

@@ -182,3 +182,21 @@ export async function saveFamily(prefix: string, label: string) {
   const { error } = await db().from("item_families").upsert({ prefix: p, label: label.trim(), updated_at: new Date().toISOString() });
   if (error) throw error;
 }
+
+// ---------------------------------------------------------------- Mexal
+
+export const MEXAL_SUPPLIERS_KEY = ["mexal_suppliers"];
+const supplierKey = (name: string) => name.trim().toLowerCase();
+
+/** Conto do fornecedor no Mexal (SRAM = 60100358), pelo nome lido na fatura. */
+export async function getMexalAccount(supplier: string | null): Promise<string> {
+  if (!supplier?.trim()) return "";
+  const { data, error } = await db().from("mexal_suppliers").select("account").eq("supplier_key", supplierKey(supplier)).maybeSingle();
+  if (error) throw error;
+  return data?.account ?? "";
+}
+
+export async function saveMexalAccount(supplier: string, account: string) {
+  const { error } = await db().from("mexal_suppliers").upsert({ supplier_key: supplierKey(supplier), account: account.trim(), updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
