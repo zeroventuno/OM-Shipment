@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { FAMILIES_KEY, INVOICES_KEY, deleteInvoice, getInvoice, invoiceFileUrl, listFamilies, markDone, readStoredInvoice, saveFamily, updateInvoice, type PurchaseInvoice } from "./api";
 import { downloadControlPdf, downloadMexalExcel } from "./exports";
-import { checkInvoice, familyPrefix, parseAmount, toEur, type InvoiceLine, type InvoiceMeta } from "./invoice";
+import { checkInvoice, familyPrefix, parseInput, toEur, type InvoiceLine, type InvoiceMeta } from "./invoice";
 import { StatusBadge, readErrorText } from "./MagazzinoPage";
 
 const fmt = (n: number | null | undefined, d = 2) => (n == null ? "—" : n.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -25,7 +25,7 @@ function NumField({ value, onChange, className, decimals = 2, ...rest }: { value
       inputMode="decimal"
       value={text}
       onChange={(e) => setText(e.target.value)}
-      onBlur={() => onChange(parseAmount(text))}
+      onBlur={() => onChange(parseInput(text))}
       className={cn("h-9 text-right tabular-nums", className)}
     />
   );

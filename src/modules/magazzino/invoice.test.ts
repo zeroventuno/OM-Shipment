@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkInvoice, controlGroups, controlRows, groupOf, familyPrefix, mexalRows, parseAmount, parseDate, parseSram, toEur } from "./invoice";
+import { parseInput, checkInvoice, controlGroups, controlRows, groupOf, familyPrefix, mexalRows, parseAmount, parseDate, parseSram, toEur } from "./invoice";
 
 // Trecho de uma fatura SRAM como o pdf.js devolve (linhas), sem os dados bancários.
 const SRAM = `Page
@@ -114,4 +114,15 @@ describe("fatura SRAM digital", () => {
 
 it("não reconhece fatura de outro fornecedor", () => {
   expect(parseSram(["ACME srl", "Fattura 12"])).toBeNull();
+});
+
+it("número digitado: vírgula é sempre decimal (câmbio com 4–6 casas)", () => {
+  expect(parseInput("1,1734")).toBe(1.1734);
+  expect(parseInput("1,173456")).toBe(1.173456);
+  expect(parseInput("1,17")).toBe(1.17);
+  expect(parseInput("1.987,08")).toBe(1987.08);
+  expect(parseInput("1.1734")).toBe(1.1734);
+  expect(parseInput("57.9")).toBe(57.9);
+  expect(parseInput("23825")).toBe(23825);
+  expect(parseInput("")).toBeNull();
 });

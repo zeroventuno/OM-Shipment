@@ -69,6 +69,20 @@ export function parseAmount(raw: string | number | null | undefined): number | n
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Número digitado na tela (padrão italiano): a vírgula é sempre o decimal e
+ * os pontos são milhar ("1.987,08", "1,1734"). Sem vírgula, o ponto é o
+ * decimal ("1.1734", "57.9"), para quem digita no teclado numérico.
+ */
+export function parseInput(raw: string | null | undefined): number | null {
+  let s = String(raw ?? "").trim().replace(/[^\d.,-]/g, "");
+  if (!/\d/.test(s)) return null;
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(/,(?=.*,)/g, "").replace(",", ".");
+  else if ((s.match(/\./g) ?? []).length > 1) s = s.replace(/\.(?=.*\.)/g, "");
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
 /** "02.07.2026" / "02/07/2026" → "2026-07-02". */
 export function parseDate(raw: string | null | undefined): string | null {
   const m = /(\d{1,2})[./-](\d{1,2})[./-](\d{4})/.exec(raw || "");
