@@ -87,10 +87,10 @@ describe("fatura SRAM digital", () => {
     expect(checkInvoice(inv)).toEqual({ linesTotal: 7824.48, diff: 0, badLines: [] });
   });
   it("conferência: soma as linhas iguais e agrupa por família", () => {
-    const label = (p: string) => ({ FC: "Guarniture", ED: "Deragliatori" })[p] ?? p;
+    const label = (p: string) => ({ FC: "Guarniture", ED: "Kit freno" })[p] ?? p;
     const groups = controlRows(inv.lines, label);
-    expect(groups.map((g) => g.family)).toEqual(["Deragliatori", "Guarniture"]);
-    expect(groups[0].rows).toEqual([{ family: "Deragliatori", code: "00.7018.534.010", description: "ED RED AXS E1 SJD FRT/LFT F20 1300", qty: 24 }]);
+    expect(groups.map((g) => g.family)).toEqual(["Guarniture", "Kit freno"]);
+    expect(groups[1].rows).toEqual([{ family: "Kit freno", code: "00.7018.534.010", description: "ED RED AXS E1 SJD FRT/LFT F20 1300", qty: 24 }]);
   });
   it("conferência: grupo RED, RED XPLR, FORCE… e dentro o tipo de item", () => {
     expect(groupOf("FC RED 1 E1 XPLR DUB WIDE 170 DM 42")).toBe("RED XPLR");
