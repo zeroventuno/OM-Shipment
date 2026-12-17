@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { MEXAL_ITEMS_KEY, MEXAL_MAP_KEY, MEXAL_SUPPLIERS_KEY, getMexalAccount, listItemMap, listMexalItems, saveItemMap, saveMexalAccount } from "./api";
 import { downloadMexalCsv } from "./exports";
 import { Field, NumField } from "./fields";
+import ItemPicker from "./ItemPicker";
 import { mexalDocNumber, type InvoiceLine, type ReadInvoice } from "./invoice";
 import { ARM_PRICE, armPriceOf, crankInfo, findArm, findRing, lineProblem, mexalRowsFor, resolveLine, suggestItem, type LineMatch, type MexalPart } from "./mexalMatch";
 
@@ -87,10 +88,6 @@ export default function MexalSection({ inv, dirty, busy, run, setLine }: {
       <p className="mb-4 text-sm text-muted-foreground">{t("mg.mx.hint")}</p>
       {items.isSuccess && !list.length && <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{t("mg.mx.noItems")}</p>}
 
-      <datalist id="mexal-items">
-        {list.map((it) => <option key={it.code} value={it.code}>{it.description}</option>)}
-      </datalist>
-
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-sm">
           <thead className="text-left text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
@@ -123,12 +120,13 @@ export default function MexalSection({ inv, dirty, busy, run, setLine }: {
                         <div key={j} className="flex flex-col gap-0.5">
                           <div className="flex items-center gap-2">
                             {p.role !== "item" && <span className="w-16 shrink-0 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t(`mg.mx.${p.role}`)}</span>}
-                            <Input
-                              aria-label={t("mg.mx.mexal")}
-                              list="mexal-items"
+                            <ItemPicker
+                              label={t("mg.mx.mexal")}
+                              placeholder={t("mg.mx.search")}
+                              items={list}
                               value={p.code}
-                              onChange={(e) => setParts(i, m.parts.map((q, k) => (k === j ? { ...q, code: e.target.value.trim() } : q)))}
-                              className={cn("h-8 w-44 font-mono text-xs", p.code && known.size > 0 && !known.has(p.code) && "border-destructive")}
+                              invalid={!!p.code && known.size > 0 && !known.has(p.code)}
+                              onChange={(code) => setParts(i, m.parts.map((q, k) => (k === j ? { ...q, code } : q)))}
                             />
                             {lineRows[j] && (
                               <span className={cn("ml-auto text-right tabular-nums", lineRows[j].unit_eur <= 0 && "font-semibold text-destructive")}>{fmt(lineRows[j].unit_eur, 3)}</span>

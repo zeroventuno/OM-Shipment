@@ -96,3 +96,13 @@ describe("Mexal: códigos e pedivelas", () => {
     ]);
   });
 });
+
+describe("busca de artigo do Mexal", () => {
+  it("acha pelo código ou por palavras da descrição, em qualquer ordem", async () => {
+    const { searchItems } = await import("./ItemPicker");
+    expect(searchItems(items, "674.013").map((i) => i.code)).toEqual(["00.6118.674.013"]);
+    expect(searchItems(items, "red 170 w/o").map((i) => i.code)).toEqual(["00.6118.674.003"]);
+    expect(searchItems(items, "power 48-35").map((i) => i.code)).toEqual(["00.6118.674.013"]);
+    expect(searchItems(items, "  ")).toEqual([]);
+  });
+});
