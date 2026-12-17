@@ -9,6 +9,8 @@
  * - conferência dos totais.
  */
 
+import type { LineMexal, MexalRow } from "./mexalMatch";
+
 export interface InvoiceLine {
   pos: string;
   code: string;
@@ -19,6 +21,8 @@ export interface InvoiceLine {
   amount: number;
   hs?: string | null;
   origin?: string | null;
+  /** Escolha confirmada na tela "Righe per il Mexal" (artigos e preço do braço). */
+  mexal?: LineMexal | null;
 }
 
 export interface InvoiceMeta {
@@ -302,9 +306,10 @@ export interface MexalOptions {
 /**
  * Os 2 CSV do Import CSV > Movimenti di magazzino (testate e righe), com os
  * mesmos cabeçalhos do export do Mexal. Só o necessário é preenchido: coluna
- * vazia o Mexal ignora. Uma linha por linha da fatura, preço em € (3 casas).
+ * vazia o Mexal ignora. Preço em € (3 casas). `rows` vem da tela "Righe per
+ * il Mexal" (pedivela dividido etc.); sem ele, uma linha por linha da fatura.
  */
-export function mexalCsv(inv: ReadInvoice & { exchange_rate: number | null }, opts: MexalOptions, headers: { testate: readonly string[]; righe: readonly string[] }) {
+export function mexalCsv(inv: ReadInvoice & { exchange_rate: number | null }, opts: MexalOptions, headers: { testate: readonly string[]; righe: readonly string[] }, rows?: MexalRow[]) {
   const o = { sigla: "BF", serie: "1", sezione: "1", magazzino: "2", aliquota: "22", ...opts };
   if (!/^\d{1,12}$/.test(o.account)) throw new Error("mexal_account");
   if (!/^\d{1,9}$/.test(o.number)) throw new Error("mexal_number");
@@ -320,16 +325,19 @@ export function mexalCsv(inv: ReadInvoice & { exchange_rate: number | null }, op
     ...key, _MMMSI: o.sigla, _MMMSE: o.serie, _MMMNU: o.number, _MMMDA: date,
     _MMEST: "1", _MMMAG: o.magazzino, _MMEVE: "1,000000", _MMEVC: "1,000000",
   });
-  const rows = inv.lines.map((l, i) => {
-    const price = toEur(l.unit_price, inv.currency, inv.exchange_rate, 3) ?? 0;
-    const value = toEur(l.amount, inv.currency, inv.exchange_rate, 2) ?? 0;
-    const qty = itNum(Number(l.qty) || 0, 2);
+  const list: MexalRow[] = rows ?? inv.lines.map((l, i) => ({
+    code: l.code.trim(), qty: Number(l.qty) || 0, role: "item" as const, lineIndex: i,
+    unit_eur: toEur(l.unit_price, inv.currency, inv.exchange_rate, 3) ?? 0,
+    amount_eur: toEur(l.amount, inv.currency, inv.exchange_rate, 2) ?? 0,
+  }));
+  const body = list.map((r, i) => {
+    const qty = itNum(r.qty, 2);
     return line(headers.righe, {
-      ...key, _MMTPR: "R", TIPART: "1", CODARTDES: l.code.trim(), QTA: qty, QTAREAL: qty, DECQTA: "2",
-      _MMPRZ: itNum(price, 3), PRZREAL: itNum(price, 3), VALREAL: itNum(value, 2), _MMALI: ` ${o.aliquota}`.padEnd(5), // como no export: " 22  "
+      ...key, _MMTPR: "R", TIPART: "1", CODARTDES: r.code, QTA: qty, QTAREAL: qty, DECQTA: "2",
+      _MMPRZ: itNum(r.unit_eur, 3), PRZREAL: itNum(r.unit_eur, 3), VALREAL: itNum(r.amount_eur, 2), _MMALI: ` ${o.aliquota}`.padEnd(5), // como no export: " 22  "
       _MMRMAG: o.magazzino, _MMNCRERIGA: String(i + 1), _MMNCRIGAORI: String(i + 1),
     });
   });
   const csv = (cols: readonly string[], body: string[]) => [cols.join(";"), ...body].join("\r\n") + "\r\n";
-  return { testate: csv(headers.testate, [head]), righe: csv(headers.righe, rows) };
+  return { testate: csv(headers.testate, [head]), righe: csv(headers.righe, body) };
 }

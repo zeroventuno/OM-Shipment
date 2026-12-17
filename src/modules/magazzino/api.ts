@@ -1,6 +1,7 @@
 import { requireSupabase } from "@/lib/supabase";
 import { pdfLines } from "@/modules/shipments/services/pdfText";
 import { familyPrefix, parseAmount, parseInvoiceText, type InvoiceLine, type InvoiceMeta, type ReadInvoice } from "./invoice";
+import type { MexalItem, MexalPart } from "./mexalMatch";
 
 /*
  * Magazzino: tabela purchase_invoices e arquivos no bucket privado
@@ -198,5 +199,50 @@ export async function getMexalAccount(supplier: string | null): Promise<string> 
 
 export async function saveMexalAccount(supplier: string, account: string) {
   const { error } = await db().from("mexal_suppliers").upsert({ supplier_key: supplierKey(supplier), account: account.trim(), updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
+
+// Artigos do Mexal (Inventario Articoli) e códigos lembrados fattura → Mexal.
+
+export const MEXAL_ITEMS_KEY = ["mexal_items"];
+export const MEXAL_MAP_KEY = ["mexal_item_map"];
+
+export async function listMexalItems(): Promise<MexalItem[]> {
+  const out: MexalItem[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db().from("mexal_items").select("code, description").order("code").range(from, from + 999);
+    if (error) throw error;
+    out.push(...((data ?? []) as MexalItem[]));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+/** Grava a lista que veio do Mexal; artigos que já existem só mudam a descrição. */
+export async function saveMexalItems(items: MexalItem[], onProgress?: (done: number) => void) {
+  const now = new Date().toISOString();
+  for (let i = 0; i < items.length; i += 500) {
+    const chunk = items.slice(i, i + 500).map((it) => ({ code: it.code, description: it.description, updated_at: now }));
+    const { error } = await db().from("mexal_items").upsert(chunk);
+    if (error) throw error;
+    onProgress?.(Math.min(i + 500, items.length));
+  }
+}
+
+export async function listItemMap(supplier: string | null): Promise<Record<string, MexalPart[]>> {
+  if (!supplier?.trim()) return {};
+  const { data, error } = await db().from("mexal_item_map").select("supplier_code, parts").eq("supplier_key", supplierKey(supplier));
+  if (error) throw error;
+  return Object.fromEntries((data ?? []).map((r) => [r.supplier_code as string, r.parts as MexalPart[]]));
+}
+
+/** Lembra, para a próxima fatura do mesmo fornecedor, o que foi confirmado agora. */
+export async function saveItemMap(supplier: string, entries: { code: string; parts: MexalPart[] }[]) {
+  if (!entries.length) return;
+  const now = new Date().toISOString();
+  const rows = [...new Map(entries.map((e) => [e.code.trim(), e])).values()]
+    .filter((e) => e.code.trim() && e.parts.length && e.parts.every((p) => p.code.trim()))
+    .map((e) => ({ supplier_key: supplierKey(supplier), supplier_code: e.code.trim(), parts: e.parts.map((p) => ({ code: p.code.trim(), role: p.role })), updated_at: now }));
+  if (!rows.length) return;
+  const { error } = await db().from("mexal_item_map").upsert(rows);
   if (error) throw error;
 }

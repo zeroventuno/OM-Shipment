@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { controlGroups, mexalCsv, mexalRows, type MexalOptions, type ReadInvoice } from "./invoice";
+import type { MexalRow } from "./mexalMatch";
 
 /*
  * Saídas da fatura: o Excel para importar no Mexal (uma linha por linha da
@@ -168,9 +169,9 @@ function downloadText(name: string, text: string) {
 }
 
 /** Baixa os 2 CSV do Import CSV > Movimenti di magazzino: testate e righe. */
-export async function downloadMexalCsv(inv: Inv, opts: MexalOptions) {
+export async function downloadMexalCsv(inv: Inv, opts: MexalOptions, rows?: MexalRow[]) {
   const { MEXAL_TESTATE, MEXAL_RIGHE } = await import("./mexalHeaders");
-  const { testate, righe } = mexalCsv(inv, opts, { testate: MEXAL_TESTATE, righe: MEXAL_RIGHE });
+  const { testate, righe } = mexalCsv(inv, opts, { testate: MEXAL_TESTATE, righe: MEXAL_RIGHE }, rows);
   const base = `${opts.sigla ?? "BF"}${opts.number}`;
   downloadText(`${base}-testate.csv`, testate);
   // segundo download um instante depois, para o navegador não juntar os dois

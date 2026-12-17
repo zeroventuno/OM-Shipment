@@ -2,11 +2,12 @@ import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Loader2, Upload } from "lucide-react";
+import { Database, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LIVE } from "@/lib/live";
 import { PageHeader, SearchBox } from "../common/PageHeader";
-import { INVOICES_KEY, ReadError, listInvoices, readStoredInvoice, uploadInvoice, type PurchaseInvoice } from "./api";
+import { INVOICES_KEY, MEXAL_ITEMS_KEY, ReadError, listInvoices, readStoredInvoice, saveMexalItems, uploadInvoice, type PurchaseInvoice } from "./api";
+import { parseMexalInventory } from "./mexalMatch";
 
 const itDay = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 const money = (n: number | null, cur: string) => (n == null ? "—" : `${n.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`);
@@ -29,6 +30,8 @@ export default function MagazzinoPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
+  const itemsInput = useRef<HTMLInputElement>(null);
+  const [itemsMsg, setItemsMsg] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -57,6 +60,28 @@ export default function MagazzinoPage() {
     if (files.length === 1 && last && !errs.length) navigate(`/magazzino/${last}`);
   }
 
+  /** Inventario Articoli do Mexal salvo em Excel (XML, windows-1252). */
+  async function onItemsFile(file: File | undefined) {
+    if (!file) return;
+    setErrors([]);
+    try {
+      const bytes = await file.arrayBuffer();
+      const head = new TextDecoder("latin1").decode(bytes.slice(0, 200));
+      const enc = /encoding="(windows-1252|iso-8859-1)"/i.test(head) ? "windows-1252" : "utf-8";
+      const items = parseMexalInventory(new TextDecoder(enc).decode(bytes));
+      if (!items.length) { setItemsMsg(t("mg.mx.uploadEmpty")); return; }
+      setBusy(t("mg.mx.uploading", { done: 0, n: items.length }));
+      await saveMexalItems(items, (done) => setBusy(t("mg.mx.uploading", { done, n: items.length })));
+      await qc.invalidateQueries({ queryKey: MEXAL_ITEMS_KEY });
+      setItemsMsg(t("mg.mx.uploaded", { n: items.length }));
+    } catch (e) {
+      setErrors([`${file.name}: ${readErrorText(t, e)}`]);
+    } finally {
+      setBusy(null);
+      if (itemsInput.current) itemsInput.current.value = "";
+    }
+  }
+
   const term = q.trim().toLowerCase();
   const rows = data.filter((i) => !term || [i.supplier, i.invoice_number, i.file_name].some((v) => v?.toLowerCase().includes(term)));
 
@@ -69,6 +94,11 @@ export default function MagazzinoPage() {
           <>
             <SearchBox value={q} onChange={setQ} placeholder={t("mg.search")} />
             <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png" multiple className="hidden" onChange={(e) => onFiles(e.target.files)} />
+            <input ref={itemsInput} type="file" accept=".xml,text/xml,application/xml" className="hidden" onChange={(e) => onItemsFile(e.target.files?.[0])} />
+            <Button variant="outline" onClick={() => itemsInput.current?.click()} disabled={!!busy} title={t("mg.mx.uploadHint")}>
+              <Database className="mr-2 h-4 w-4" />
+              {t("mg.mx.upload")}
+            </Button>
             <Button onClick={() => input.current?.click()} disabled={!!busy}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
               {t("mg.upload")}
@@ -76,7 +106,7 @@ export default function MagazzinoPage() {
           </>
         }
       />
-      <p className="-mt-3 text-sm text-muted-foreground">{busy ?? t("mg.uploadHint")}</p>
+      <p className="-mt-3 text-sm text-muted-foreground">{busy ?? itemsMsg ?? t("mg.uploadHint")}</p>
       {errors.length > 0 && (
         <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
           {errors.map((e) => <p key={e}>{e}</p>)}
