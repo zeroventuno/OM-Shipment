@@ -1,7 +1,7 @@
 import { COMPANY, EU_CODES, itDate, wrap } from './exportDocs';
 import { countryCode, countryLabel } from '../data/countries';
 import {
-    A4, M, W, INK, MUTED, FILL, text, header, parties, buyerParties, partyLabels, infoStrip, table, signatureBlock, footer,
+    A4, M, W, INK, MUTED, FILL, text, header, pageFlow, parties, buyerParties, partyLabels, infoStrip, table, signatureBlock,
     pdfSafe, shipperLines, itemTotal, itemsTotal, parcelsWeight, money, kg,
 } from './importDocs';
 
@@ -70,8 +70,9 @@ export function originStatementText(rex = REX_NUMBER) {
  */
 export function renderCommercialInvoice(ctx, inv) {
     const { fonts, color } = ctx;
-    const page = ctx.pdf.addPage([A4.width, A4.height]);
+    let page = ctx.pdf.addPage([A4.width, A4.height]);
     const ref = `FT ${inv.invoiceNumber}`;
+    const flow = pageFlow(ctx, page, 'COMMERCIAL INVOICE', `Invoice No. ${inv.invoiceNumber}`);
     let y = header(ctx, page, 'COMMERCIAL INVOICE', ref, inv.invoiceDate, {
         numberLine: `Invoice No. ${inv.invoiceNumber}   ·   Date ${itDate(inv.invoiceDate)}`,
         sub: 'Export from the EU · Customs copy of the tax invoice issued by Officine Mattio',
@@ -121,9 +122,12 @@ export function renderCommercialInvoice(ctx, inv) {
     // Frete cobrado na fatura: linha à parte, não é mercadoria (sem HS/origem).
     const freight = Number(inv.freight) || 0;
     if (freight > 0) rows.push({ qty: '', description: 'Transport costs (not goods)', hs_code: '—', dest_code: '', origin: '—', unit_value: '', total: money(freight) });
-    y = table(ctx, page, y, cols, rows, { minRows: 4 });
+    y = table(ctx, page, y, cols, rows, { minRows: 4, flow });
+    page = flow.page;
 
     const total = itemsTotal(items) + freight;
+    y = flow.room(y, 30);
+    page = flow.page;
     page.drawRectangle({ x: M.left + W * 0.62, y: y - 26, width: W * 0.38, height: 26, color: color(FILL), borderColor: color(INK), borderWidth: 0.8 });
     text(ctx, page, 'TOTAL INVOICE VALUE', M.left + W * 0.62 + 8, y - 16.5, { font: fonts.bold, size: 8, ink: MUTED });
     const tv = `EUR ${money(total)}`;
@@ -132,6 +136,8 @@ export function renderCommercialInvoice(ctx, inv) {
 
     const para = (s, { font = fonts.regular, size = 8.6 } = {}) => {
         for (const line of wrap(pdfSafe(s), font, size, W)) {
+            y = flow.room(y, size + 3);
+            page = flow.page;
             text(ctx, page, line, M.left, y, { font, size });
             y -= size + 3;
         }
@@ -144,6 +150,8 @@ export function renderCommercialInvoice(ctx, inv) {
         const lines = wrap(pdfSafe(body), fonts.regular, 9, W - 20);
         const extra = items.some(nonPref) ? wrap(pdfSafe('(*) Products marked with an asterisk are not of European Union preferential origin.'), fonts.regular, 8, W - 20) : [];
         const h = 26 + lines.length * 12 + (extra.length ? extra.length * 10.5 + 4 : 0) + 6;
+        y = flow.room(y, h);
+        page = flow.page;
         page.drawRectangle({ x: M.left, y: y - h + 10, width: W, height: h, borderColor: color(INK), borderWidth: 0.8 });
         text(ctx, page, 'STATEMENT ON ORIGIN', M.left + 10, y - 4, { font: fonts.bold, size: 7.5, ink: MUTED });
         let ly = y - 20;
@@ -155,6 +163,9 @@ export function renderCommercialInvoice(ctx, inv) {
     if (dest) para(`* ${dest} import code: proposal for the importer, based on the ${dest} tariff. The importer of record is responsible for the final classification.`, { size: 7.5 });
     if (inv.notes) para(inv.notes);
     para('We hereby certify that this invoice shows the actual price of the goods described, that all particulars given are true and correct, and that the totals correspond to our tax invoice of the same number and date.');
+    // assinatura (~90 pt) na mesma página do texto final, ou na seguinte
+    y = flow.room(y, 100);
+    page = flow.page;
     signatureBlock(ctx, page, Math.min(y - 6, 190), inv.invoiceDate);
-    footer(ctx, page, `Commercial invoice FT ${inv.invoiceNumber}`, 1, 1);
+    flow.finish(`Commercial invoice FT ${inv.invoiceNumber}`);
 }

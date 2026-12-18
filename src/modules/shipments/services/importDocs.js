@@ -112,6 +112,7 @@ export async function buildImportPdf({ doc: d, logoBytes, signatureBytes }) {
 
     // --------------------------------------------------------------- pág. 1
     let page = pdf.addPage([A4.width, A4.height]);
+    const f1 = pageFlow(ctx, page, 'PROFORMA INVOICE', code);
     let y = header(ctx, page, 'PROFORMA INVOICE', code, d.issued_on);
     y = importParties(ctx, page, y, d.shipper);
 
@@ -137,10 +138,12 @@ export async function buildImportPdf({ doc: d, logoBytes, signatureBytes }) {
         unit_value: money(it.unit_value),
         total: money(itemTotal(it)),
     }));
-    y = table(ctx, page, y, cols, rows, { minRows: 6 });
+    y = table(ctx, page, y, cols, rows, { minRows: 6, flow: f1 });
 
     // total
     const total = itemsTotal(items);
+    y = f1.room(y, 30);
+    page = f1.page;
     page.drawRectangle({ x: M.left + W * 0.62, y: y - 26, width: W * 0.38, height: 26, color: color(FILL), borderColor: color(INK), borderWidth: 0.8 });
     text(ctx, page, 'TOTAL VALUE', M.left + W * 0.62 + 8, y - 16.5, { font: fonts.bold, size: 8.5, ink: MUTED });
     const tv = `EUR ${money(total)}`;
@@ -156,21 +159,29 @@ export async function buildImportPdf({ doc: d, logoBytes, signatureBytes }) {
     paras.push('We hereby certify that this invoice shows the actual value of the goods described, that all particulars given are true and correct, and that the goods originate in the country indicated.');
     for (const p of paras) {
         for (const line of wrap(pdfSafe(p), fonts.regular, 8.6, W)) {
+            y = f1.room(y, 11.5);
+            page = f1.page;
             text(ctx, page, line, M.left, y, { size: 8.6 });
             y -= 11.5;
         }
         y -= 5;
     }
+    y = f1.room(y, 100);
+    page = f1.page;
     signatureBlock(ctx, page, Math.min(y - 6, 190), d.issued_on);
-    footer(ctx, page, code, 1, 2);
 
-    // --------------------------------------------------------------- pág. 2
+    // --------------------------------------------------------------- packing list
     page = pdf.addPage([A4.width, A4.height]);
+    const f2 = pageFlow(ctx, page, 'PACKING LIST', code);
     y = header(ctx, page, 'PACKING LIST', code, d.issued_on);
     y = importParties(ctx, page, y, d.shipper);
-    y = packingTable(ctx, page, y, d.parcels || [], items);
+    y = packingTable(ctx, page, y, d.parcels || [], items, f2);
+    y = f2.room(y, 114);
+    page = f2.page;
     signatureBlock(ctx, page, Math.min(y - 20, 190), d.issued_on);
-    footer(ctx, page, code, 2, 2);
+    const total2 = f1.pages.length + f2.pages.length;
+    f1.finish(code, 0, total2);
+    f2.finish(code, f1.pages.length, total2);
 
     return pdf.save();
 }
@@ -179,7 +190,7 @@ export async function buildImportPdf({ doc: d, logoBytes, signatureBytes }) {
  * Tabela do packing list (caixas, medidas, volume e peso), os totais e a
  * linha "Contents". Usada pela proforma IMP e pelo packing list dos envios.
  */
-export function packingTable(ctx, page, y, parcels, items = []) {
+export function packingTable(ctx, page, y, parcels, items = [], flow = null) {
     const { fonts } = ctx;
     const pcols = [
         { key: 'n', label: 'PACKAGE', w: 0.14 },
@@ -195,7 +206,8 @@ export function packingTable(ctx, page, y, parcels, items = []) {
         vol: m3((num(p.width) * num(p.height) * num(p.depth)) / 1e6),
         weight: kg(p.weight),
     }));
-    y = table(ctx, page, y, pcols, prow.length ? prow : [{ n: '—', type: 'To be defined', dims: '', vol: '', weight: '' }], { minRows: 4 });
+    y = table(ctx, page, y, pcols, prow.length ? prow : [{ n: '—', type: 'To be defined', dims: '', vol: '', weight: '' }], { minRows: 4, flow });
+    if (flow) { y = flow.room(y, 42); page = flow.page; }
     const sums = [
         ['TOTAL PACKAGES', String(parcels.length || '—')],
         ['TOTAL GROSS WEIGHT', parcels.length ? `${kg(parcelsWeight(parcels))} kg` : '—'],
@@ -206,6 +218,7 @@ export function packingTable(ctx, page, y, parcels, items = []) {
     const contents = items.map((it) => `${kg(it.qty)} × ${it.description}`).join('; ');
     if (contents) {
         for (const line of wrap(pdfSafe(`Contents: ${contents}`), fonts.regular, 8.6, W)) {
+            if (flow) { y = flow.room(y, 11.5); page = flow.page; }
             text(ctx, page, line, M.left, y, { size: 8.6 });
             y -= 11.5;
         }
@@ -336,25 +349,85 @@ export function infoStrip(ctx, page, y, cells, widths) {
     return y - h - 12;
 }
 
-export function table(ctx, page, y, cols, rows, { minRows = 0 } = {}) {
+/** Até onde o conteúdo pode descer (acima do rodapé). */
+export const BOTTOM = M.bottom + 12;
+
+/**
+ * Documento que continua em outras páginas: guarda a página atual e, quando
+ * falta espaço, abre uma nova com um cabeçalho curto ("continued").
+ * flow.room(y, h) devolve o y onde cabe um bloco de altura h (na página atual
+ * ou na seguinte). flow.finish(label) põe o rodapé "n/total" em todas.
+ */
+export function pageFlow(ctx, page, title, ref) {
+    const f = {
+        page,
+        pages: [page],
+        next() {
+            const p = ctx.pdf.addPage([A4.width, A4.height]);
+            f.pages.push(p);
+            f.page = p;
+            const { fonts, color } = ctx;
+            const top = A4.height - M.top;
+            text(ctx, p, `${title} (continued)`, M.left, top - 14, { font: fonts.bold, size: 12 });
+            if (ref) text(ctx, p, ref, M.left + W - fonts.bold.widthOfTextAtSize(ref, 10), top - 14, { font: fonts.bold, size: 10 });
+            const y = top - 24;
+            p.drawLine({ start: { x: M.left, y }, end: { x: M.left + W, y }, thickness: 1.2, color: color(INK) });
+            return y - 14;
+        },
+        room(y, h) { return y - h < BOTTOM ? f.next() : y; },
+        finish(label, offset = 0, total = null) {
+            const n = total ?? f.pages.length;
+            f.pages.forEach((p, i) => footer(ctx, p, label, offset + i + 1, n));
+        },
+    };
+    return f;
+}
+
+/**
+ * Tabela com cabeçalho cinza. Com opts.flow, as linhas que não cabem seguem na
+ * página seguinte, repetindo o cabeçalho das colunas (a página final fica em
+ * flow.page). Linhas vazias de preenchimento (minRows) só entram se couberem.
+ */
+export function table(ctx, page, y, cols, rows, { minRows = 0, flow = null } = {}) {
     const { fonts, color } = ctx;
     const headH = 18;
-    page.drawRectangle({ x: M.left, y: y - headH, width: W, height: headH, color: color(FILL), borderColor: color(INK), borderWidth: 0.8 });
-    let x = M.left;
-    for (const c of cols) {
-        const w = W * c.w;
-        const tx = c.align === 'right' ? x + w - 6 - fonts.bold.widthOfTextAtSize(c.label, 6.8) : x + 6;
-        text(ctx, page, c.label, tx, y - 12, { font: fonts.bold, size: 6.8, ink: MUTED });
-        x += w;
-    }
-    let ry = y - headH;
-    const bodyTop = ry;
+    let segTop = y;
+    let ry;
+    const head = () => {
+        page.drawRectangle({ x: M.left, y: segTop - headH, width: W, height: headH, color: color(FILL), borderColor: color(INK), borderWidth: 0.8 });
+        let hx = M.left;
+        for (const c of cols) {
+            const w = W * c.w;
+            const tx = c.align === 'right' ? hx + w - 6 - fonts.bold.widthOfTextAtSize(c.label, 6.8) : hx + 6;
+            text(ctx, page, c.label, tx, segTop - 12, { font: fonts.bold, size: 6.8, ink: MUTED });
+            hx += w;
+        }
+        ry = segTop - headH;
+    };
+    // bordas e divisórias das colunas do pedaço da tabela nesta página
+    const close = () => {
+        const bodyTop = segTop - headH;
+        page.drawRectangle({ x: M.left, y: ry, width: W, height: bodyTop - ry, borderColor: color(INK), borderWidth: 0.8 });
+        let cx = M.left;
+        for (const c of cols.slice(0, -1)) {
+            cx += W * c.w;
+            page.drawLine({ start: { x: cx, y: segTop }, end: { x: cx, y: ry }, thickness: 0.4, color: color(LINE) });
+        }
+    };
+    head();
     const all = [...rows];
     while (all.length < minRows) all.push(null);
     for (const r of all) {
         const cells = cols.map((c) => (r ? wrap(pdfSafe(r[c.key] ?? ''), fonts.regular, 8.6, W * c.w - 12) : ['']));
         const h = Math.max(18, 7 + Math.max(...cells.map((l) => l.length)) * 11);
-        x = M.left;
+        if (flow && ry - h < BOTTOM) {
+            if (!r) break; // preenchimento não abre página nova
+            close();
+            segTop = flow.next();
+            page = flow.page;
+            head();
+        }
+        let x = M.left;
         cols.forEach((c, i) => {
             const w = W * c.w;
             cells[i].forEach((line, k) => {
@@ -366,13 +439,7 @@ export function table(ctx, page, y, cols, rows, { minRows = 0 } = {}) {
         ry -= h;
         page.drawLine({ start: { x: M.left, y: ry }, end: { x: M.left + W, y: ry }, thickness: 0.4, color: color(LINE) });
     }
-    // bordas e divisórias das colunas
-    page.drawRectangle({ x: M.left, y: ry, width: W, height: bodyTop - ry, borderColor: color(INK), borderWidth: 0.8 });
-    x = M.left;
-    for (const c of cols.slice(0, -1)) {
-        x += W * c.w;
-        page.drawLine({ start: { x, y: y }, end: { x, y: ry }, thickness: 0.4, color: color(LINE) });
-    }
+    close();
     return ry - 10;
 }
 
