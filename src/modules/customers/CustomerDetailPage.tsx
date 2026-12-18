@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { format } from "date-fns";
-import { Copy, Loader2, Mail, Pencil, Plus, Receipt, Star, Trash2, Truck } from "lucide-react";
+import { Copy, IdCard, Loader2, Mail, Pencil, Plus, Receipt, Star, Trash2, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,6 +21,7 @@ import {
 } from "./api";
 import { sourceLabel } from "./CustomersPage";
 import { QuoteEmailDialog } from "./QuoteEmailDialog";
+import { shareCustomerCard } from "./CustomerCard";
 import { sameAddress } from "@/modules/quick/address";
 
 const emptyCustomer: CustomerEdit = { name: "", address_line1: "", city: "", country: "" };
@@ -135,6 +136,10 @@ export default function CustomerDetailPage() {
         {!isNew && !editing && (
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setQuoting(true)} disabled={!addresses.data}><Mail /> {t("qe.button")}</Button>
+            <Button variant="outline" onClick={async () => {
+              const file = await shareCustomerCard(c!, t, lang.startsWith("pt") ? "pt" : "it");
+              toast({ description: t("cc.shared", { file }) });
+            }}><IdCard /> {t("cc.button")}</Button>
             <Button variant="outline" onClick={() => setEditing(true)}><Pencil /> {t("Edit")}</Button>
             {used === 0 && (
               <Button variant="outline" onClick={() => window.confirm(t("Delete this customer? This cannot be undone.")) && remove.mutate()}>

@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { CalendarDays, LayoutDashboard, LifeBuoy, ListChecks, Loader2, Truck } from "lucide-react";
+import { CalendarDays, LayoutDashboard, LifeBuoy, ListChecks, Loader2, Search, Truck, Users } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { CustomerCard } from "@/modules/customers/CustomerCard";
+import type { CardCustomer } from "@/modules/customers/cardHtml";
 import { requireSupabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import RequestFormPage from "@/modules/requests/RequestFormPage";
@@ -20,19 +23,19 @@ import { LIVE } from "@/lib/live";
  * (migration 20261126130000_hub_link_pessoal) e marca a pessoa como agente.
  */
 
-export type HubSection = "agenda" | "ferie" | "logistica" | "assistenza" | "richieste";
-export const HUB_SECTIONS: HubSection[] = ["agenda", "ferie", "logistica", "assistenza", "richieste"];
-const ICONS = { agenda: LayoutDashboard, ferie: CalendarDays, logistica: Truck, assistenza: LifeBuoy, richieste: ListChecks };
+export type HubSection = "agenda" | "ferie" | "logistica" | "assistenza" | "richieste" | "clienti";
+export const HUB_SECTIONS: HubSection[] = ["agenda", "ferie", "logistica", "assistenza", "richieste", "clienti"];
+const ICONS = { agenda: LayoutDashboard, ferie: CalendarDays, logistica: Truck, assistenza: LifeBuoy, richieste: ListChecks, clienti: Users };
 
-export function HubNav({ value, onChange }: { value: HubSection; onChange: (s: HubSection) => void }) {
+export function HubNav({ value, onChange, sections }: { value: HubSection; onChange: (s: HubSection) => void; sections: HubSection[] }) {
   const { t } = useTranslation();
   return (
-    <nav aria-label={t("hub.nav")} className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-      {HUB_SECTIONS.map((s, i) => {
+    <nav aria-label={t("hub.nav")} className={cn("grid grid-cols-2 gap-2", sections.length === 6 ? "sm:grid-cols-3 lg:grid-cols-6" : "sm:grid-cols-5")}>
+      {sections.map((s, i) => {
         const Icon = ICONS[s];
         return (
           <button key={s} type="button" aria-current={value === s ? "page" : undefined} onClick={() => onChange(s)}
-            className={cn("flex min-h-16 items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors", i === 0 && "col-span-2 sm:col-span-1",
+            className={cn("flex min-h-16 items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors", i === 0 && sections.length % 2 === 1 && "col-span-2 sm:col-span-1",
               value === s ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-foreground")}>
             <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span className="text-sm font-semibold leading-tight">{t(`hub.s.${s}`)}</span>
@@ -121,5 +124,47 @@ export function HubMyRequests({ token, agent }: { token: string; agent: string }
         </RequestCard>
       ))}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------- Clienti
+
+/** Só para os comerciais (e o dono): o banco diz se a aba aparece. */
+export async function hubCustomersAllowed(token: string): Promise<boolean> {
+  const { data, error } = await requireSupabase().rpc("hub_customers_allowed", { token });
+  if (error) return false;
+  return data === true;
+}
+
+/** Aba "Clienti": busca qualquer cliente e mostra o cartão (ligar, WhatsApp, mapa, enviar). */
+export function HubCustomers({ token }: { token: string }) {
+  const { t } = useTranslation();
+  const [q, setQ] = useState("");
+  const [term, setTerm] = useState("");
+  useEffect(() => { const id = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(id); }, [q]);
+  const res = useQuery({
+    queryKey: ["hub-customers", token, term],
+    enabled: term.length >= 2,
+    queryFn: async () => {
+      const { data, error } = await requireSupabase().rpc("hub_customers", { token, q: term });
+      if (error) throw error;
+      return (data ?? []) as (CardCustomer & { id: string })[];
+    },
+  });
+  return (
+    <div className="flex flex-col gap-4">
+      <label className="relative block">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("hub.cl.search")} aria-label={t("hub.cl.search")} className="h-12 pl-9 text-base" autoFocus />
+      </label>
+      {term.length < 2 ? <p className="text-sm text-muted-foreground">{t("hub.cl.min")}</p>
+        : res.isLoading ? <Loader2 className="h-5 w-5 animate-spin" />
+        : res.isError ? <p role="alert" className="text-sm text-destructive">{t("fe.err.send")}</p>
+        : !res.data?.length ? <p className="text-sm text-muted-foreground">{t("hub.cl.none")}</p>
+        : (<>
+          <div className="grid gap-3 md:grid-cols-2">{res.data.map((c) => <CustomerCard key={c.id} c={c} />)}</div>
+          {res.data.length >= 50 && <p className="text-sm text-muted-foreground">{t("hub.cl.many")}</p>}
+        </>)}
+    </div>
   );
 }

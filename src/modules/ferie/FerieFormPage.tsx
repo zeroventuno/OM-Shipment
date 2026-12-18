@@ -17,7 +17,7 @@ import { ferieFormAnswer, ferieFormCancel, ferieFormData, ferieFormSubmit, type 
 import { shortages, canSelfCancel, absences, blockingEvent, conflictsFor, displayName, parseHours, sectorNamer, todayRome, validateLeave, type DayPart } from "./logic";
 import { LIVE } from "@/lib/live";
 import { HubAgenda } from "./HubAgenda";
-import { HUB_SECTIONS, HubLogistics, HubMyRequests, HubNav, HubService, type HubSection } from "./Hub";
+import { HUB_SECTIONS, HubCustomers, HubLogistics, HubMyRequests, HubNav, HubService, hubCustomersAllowed, type HubSection } from "./Hub";
 
 /*
  * Link pessoal do funcionário (/ferie/<token>): o ponto de entrada da pessoa no
@@ -47,7 +47,10 @@ export default function FerieFormPage() {
   const [sent, setSent] = useState(false);
   const [mode, setMode] = useState<"leave" | AgendaMode>("leave");
   const [params, setParams] = useSearchParams();
-  const section: HubSection = HUB_SECTIONS.includes(params.get("s") as HubSection) ? (params.get("s") as HubSection) : "agenda";
+  const clienti = useQuery({ queryKey: ["hub-customers-allowed", token], queryFn: () => hubCustomersAllowed(token), staleTime: 10 * 60_000 });
+  const sections = HUB_SECTIONS.filter((s) => s !== "clienti" || clienti.data);
+  const wanted = params.get("s") as HubSection;
+  const section: HubSection = sections.includes(wanted) || (wanted === "clienti" && clienti.isLoading) ? wanted : "agenda";
   const goTo = (s: HubSection) => setParams(s === "agenda" ? {} : { s }, { replace: true });
   const win = useMonthWindow(2);
   const duration = useDuration(data.data?.events);
@@ -128,12 +131,13 @@ export default function FerieFormPage() {
       <main className="max-w-5xl mx-auto px-4 md:px-8 py-8 flex flex-col gap-6">
         <InstallHint storageKey="om-pwa-ferie-hidden" />
 
-        <HubNav value={section} onChange={goTo} />
+        <HubNav value={section} onChange={goTo} sections={sections} />
 
         {section === "agenda" && <HubAgenda token={token} d={d} onOpenFerie={() => goTo("ferie")} />}
         {section === "logistica" && <HubLogistics token={token} agent={d.me.agent} />}
         {section === "assistenza" && <HubService token={token} agent={d.me.agent} />}
         {section === "richieste" && <HubMyRequests token={token} agent={d.me.agent} />}
+        {section === "clienti" && clienti.data && <HubCustomers token={token} />}
 
         {section === "ferie" && (<>
         <p className="text-sm text-muted-foreground">{t("fe.form.intro")}</p>

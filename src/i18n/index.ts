@@ -18,6 +18,7 @@ import { quickResources } from '@/modules/quick/i18n';
 import { accessResources } from '@/modules/access/i18n';
 import { notifyResources } from '@/modules/notify/i18n';
 import { quoteEmailResources } from '@/modules/customers/quoteEmail.i18n';
+import { customerCardResources } from '@/modules/customers/customerCard.i18n';
 import { boxesResources } from '@/modules/boxes/i18n';
 import { listsResources } from '@/modules/lists/i18n';
 import { magazzinoResources } from '@/modules/magazzino/i18n';
@@ -40,8 +41,8 @@ i18n
     .use(initReactI18next)
     .init({
         resources: {
-            pt: { translation: { ...shipmentResources.pt.translation, ...appResources.pt, ...reportResources.pt, ...contactsResources.pt, ...duplicatesResources.pt, ...serviceResources.pt, ...pickupResources.pt, ...linksResources.pt, ...ferieResources.pt, ...todoResources.pt, ...entriesResources.pt, ...agentsResources.pt, ...ratesResources.pt, ...teamResources.pt, ...quickResources.pt, ...accessResources.pt, ...notifyResources.pt, ...quoteEmailResources.pt, ...boxesResources.pt, ...listsResources.pt, ...magazzinoResources.pt, ...pwaResources.pt } },
-            it: { translation: { ...shipmentResources.it.translation, ...appResources.it, ...reportResources.it, ...contactsResources.it, ...duplicatesResources.it, ...serviceResources.it, ...pickupResources.it, ...linksResources.it, ...ferieResources.it, ...todoResources.it, ...entriesResources.it, ...agentsResources.it, ...ratesResources.it, ...teamResources.it, ...quickResources.it, ...accessResources.it, ...notifyResources.it, ...quoteEmailResources.it, ...boxesResources.it, ...listsResources.it, ...magazzinoResources.it, ...pwaResources.it } },
+            pt: { translation: { ...shipmentResources.pt.translation, ...appResources.pt, ...reportResources.pt, ...contactsResources.pt, ...duplicatesResources.pt, ...serviceResources.pt, ...pickupResources.pt, ...linksResources.pt, ...ferieResources.pt, ...todoResources.pt, ...entriesResources.pt, ...agentsResources.pt, ...ratesResources.pt, ...teamResources.pt, ...quickResources.pt, ...accessResources.pt, ...notifyResources.pt, ...quoteEmailResources.pt, ...customerCardResources.pt, ...boxesResources.pt, ...listsResources.pt, ...magazzinoResources.pt, ...pwaResources.pt } },
+            it: { translation: { ...shipmentResources.it.translation, ...appResources.it, ...reportResources.it, ...contactsResources.it, ...duplicatesResources.it, ...serviceResources.it, ...pickupResources.it, ...linksResources.it, ...ferieResources.it, ...todoResources.it, ...entriesResources.it, ...agentsResources.it, ...ratesResources.it, ...teamResources.it, ...quickResources.it, ...accessResources.it, ...notifyResources.it, ...quoteEmailResources.it, ...customerCardResources.it, ...boxesResources.it, ...listsResources.it, ...magazzinoResources.it, ...pwaResources.it } },
         },
         lng: savedLanguage(),
         fallbackLng: 'it',
