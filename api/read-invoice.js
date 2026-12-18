@@ -118,9 +118,15 @@ export async function readInvoice({ body, auth, env, fetchImpl = fetch }) {
       }],
     }),
   });
-  if (res.status === 429) return { status: 429, json: { error: "ai_busy" } };
-  if (res.status === 401 || res.status === 403) return { status: 503, json: { error: "missing_ai_key" } };
-  if (!res.ok) return { status: 502, json: { error: "ai_failed" } };
+  if (!res.ok) {
+    // motivo da OpenAI (sem a chave) no log da Vercel e na tela, para saber o que acertar
+    const err = (await res.json().catch(() => ({})))?.error || {};
+    const detail = [res.status, err.code || err.type, String(err.message || "").replace(/sk-[\w*-]+/g, "sk-…").slice(0, 300)].filter(Boolean).join(" · ");
+    console.error("read-invoice openai", model, detail);
+    if (res.status === 429 && err.code !== "insufficient_quota") return { status: 429, json: { error: "ai_busy", detail } };
+    if (res.status === 401) return { status: 503, json: { error: "missing_ai_key", detail } };
+    return { status: 502, json: { error: "ai_failed", detail } };
+  }
   const response = await res.json();
 
   if (response.status === "incomplete" && response.incomplete_details?.reason === "max_output_tokens") return { status: 422, json: { error: "too_many_lines" } };
@@ -147,7 +153,7 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store");
     return res.status(r.status).json(r.json);
   } catch (e) {
-    const status = e?.status === 429 ? 429 : 502;
-    return res.status(status).json({ error: status === 429 ? "ai_busy" : "ai_failed" });
+    console.error("read-invoice", e?.name, String(e?.message || "").slice(0, 300));
+    return res.status(502).json({ error: "ai_failed", detail: String(e?.message || "").slice(0, 200) });
   }
 }

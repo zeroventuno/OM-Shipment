@@ -99,7 +99,7 @@ export async function uploadInvoice(file: File): Promise<PurchaseInvoice> {
 }
 
 export class ReadError extends Error {
-  constructor(public code: string) { super(code); }
+  constructor(public code: string, public detail = "") { super(code); }
 }
 
 /** Pede a leitura à IA (função /api/read-invoice, com o login de quem está usando). */
@@ -113,7 +113,7 @@ async function readWithAi(path: string): Promise<ReadInvoice> {
     body: JSON.stringify({ path }),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ReadError(json.error || `http_${res.status}`);
+  if (!res.ok) throw new ReadError(json.error || `http_${res.status}`, typeof json.detail === "string" ? json.detail : "");
   return normalize(json.invoice);
 }
 

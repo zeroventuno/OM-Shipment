@@ -26,7 +26,9 @@ export function StatusBadge({ inv }: { inv: Pick<PurchaseInvoice, "status"> }) {
 export function readErrorText(t: (k: string, o?: Record<string, unknown>) => string, e: unknown) {
   const code = e instanceof ReadError ? e.code : e instanceof Error ? e.message : String(e);
   const known = ["duplicate", "missing_ai_key", "ai_refused", "too_many_lines", "file_too_large", "unsupported_file", "ai_busy"];
-  return known.includes(code) ? t(`mg.err.${code}`) : t("mg.err.generic", { code });
+  const text = known.includes(code) ? t(`mg.err.${code}`) : t("mg.err.generic", { code });
+  const detail = e instanceof ReadError ? e.detail : "";
+  return detail ? `${text} [${detail}]` : text;
 }
 
 /** Banco de faturas: sobe os PDFs, lê e lista. */

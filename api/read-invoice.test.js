@@ -62,6 +62,9 @@ describe("ler fatura com a IA (OpenAI)", () => {
     expect(await run(reply({}, 429))).toBe("ai_busy");
     expect(await run(reply({}, 401))).toBe("missing_ai_key");
     expect(await run(reply({}, 500))).toBe("ai_failed");
+    const r = await readInvoice({ body: { path: "a.pdf" }, auth: "Bearer t", env, fetchImpl: fakeFetch(reply({ error: { code: "model_not_found", message: "The model gpt-5 does not exist. Key sk-proj-abc***xyz" } }, 404)) });
+    expect(r.json).toMatchObject({ error: "ai_failed" });
+    expect(r.json.detail).toBe("404 · model_not_found · The model gpt-5 does not exist. Key sk-…");
     expect(await run(answer("não é json"))).toBe("ai_bad_output");
   });
 });
