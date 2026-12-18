@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { format } from "date-fns";
-import { Copy, IdCard, Loader2, Mail, Pencil, Plus, Receipt, Star, Trash2, Truck } from "lucide-react";
+import { Copy, IdCard, Loader2, Mail, MessageCircle, Pencil, Plus, Receipt, Star, Trash2, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,6 +22,7 @@ import {
 import { sourceLabel } from "./CustomersPage";
 import { QuoteEmailDialog } from "./QuoteEmailDialog";
 import { shareCustomerCard } from "./CustomerCard";
+import { SendCardDialog } from "./SendCardDialog";
 import { sameAddress } from "@/modules/quick/address";
 
 const emptyCustomer: CustomerEdit = { name: "", address_line1: "", city: "", country: "" };
@@ -52,6 +53,7 @@ export default function CustomerDetailPage() {
   const [form, setForm] = useState<CustomerEdit>(emptyCustomer);
   const [error, setError] = useState("");
   const [quoting, setQuoting] = useState(false);
+  const [sendingCard, setSendingCard] = useState(false);
   const [addressDraft, setAddressDraft] = useState<(AddressInput & { id?: string; makeDefault?: boolean }) | null>(null);
   const [tab, setTab] = useState<"shipments" | "tickets" | "warranties" | "requests" | "orders">("shipments");
 
@@ -140,6 +142,7 @@ export default function CustomerDetailPage() {
               const file = await shareCustomerCard(c!, t, lang.startsWith("pt") ? "pt" : "it");
               toast({ description: t("cc.shared", { file }) });
             }}><IdCard /> {t("cc.button")}</Button>
+            <Button variant="outline" onClick={() => setSendingCard(true)}><MessageCircle /> {t("cc.waButton")}</Button>
             <Button variant="outline" onClick={() => setEditing(true)}><Pencil /> {t("Edit")}</Button>
             {used === 0 && (
               <Button variant="outline" onClick={() => window.confirm(t("Delete this customer? This cannot be undone.")) && remove.mutate()}>
@@ -149,6 +152,7 @@ export default function CustomerDetailPage() {
           </div>
         )}
       </header>
+      {c && <SendCardDialog customer={c} open={sendingCard} onOpenChange={setSendingCard} />}
       {quoting && c && addresses.data && <QuoteEmailDialog customer={c} addresses={addresses.data} onClose={() => setQuoting(false)} />}
 
       {c && (

@@ -34,3 +34,18 @@ describe("cartão do cliente para os agentes", () => {
     expect(cardFileName("***")).toBe("Scheda-cliente.html");
   });
 });
+
+describe("cartão como mensagem de WhatsApp", () => {
+  it("texto com nome em negrito, endereço, contatos e mapa", async () => {
+    const { customerCardText } = await import("./cardHtml");
+    const txt = customerCardText(c, "Luca", { inHub: true });
+    expect(txt.startsWith("Ciao Luca,\necco la scheda del cliente:\n\n*Bici <Rossi> & C. Srl*\nVia Roma 1\n12100 Cuneo (CN)\nItalia\n\nReferente: Mario")).toBe(true);
+    expect(txt).toContain("Tel: 0171 123456");
+    expect(txt).toContain("Mappa: https://www.google.com/maps/search/");
+    expect(txt).toContain("sezione Clienti");
+    expect(txt.endsWith("Officine Mattio")).toBe(true);
+    const bare = customerCardText({ name: "Solo Nome" }, "");
+    expect(bare).toBe("Ciao,\necco la scheda del cliente:\n\n*Solo Nome*\n\nOfficine Mattio");
+    expect(customerCardText({ name: "X", phone: "1" }, "A")).toBe("Ciao A,\necco la scheda del cliente:\n\n*X*\n\nTel: 1\n\nOfficine Mattio");
+  });
+});

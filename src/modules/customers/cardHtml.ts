@@ -78,3 +78,26 @@ export function cardFileName(name: string): string {
   const slug = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
   return `Scheda-${slug || "cliente"}.html`;
 }
+
+/**
+ * O cartão como mensagem de WhatsApp (o wa.me não leva arquivo): dados em
+ * texto, com *negrito* do WhatsApp e o link do mapa. Em italiano, como a equipe.
+ */
+export function customerCardText(c: CardCustomer, firstName: string, opts: { inHub?: boolean } = {}): string {
+  const addr = cardAddress(c, "it");
+  const l = cardLinks(c, "it");
+  const blocks = [
+    [`Ciao ${firstName.trim()},`.replace(" ,", ","), "ecco la scheda del cliente:"],
+    [`*${clean(c.name)}*`, ...addr],
+    [
+      clean(c.contact_name) && `Referente: ${clean(c.contact_name)}`,
+      clean(c.phone) && `Tel: ${clean(c.phone)}`,
+      clean(c.email) && `Email: ${clean(c.email)}`,
+      clean(c.tax_id) && `P.IVA: ${clean(c.tax_id)}`,
+      l.map && `Mappa: ${l.map}`,
+    ].filter((x): x is string => !!x),
+    opts.inHub ? ["La trovi anche nella sezione Clienti del tuo link."] : [],
+    ["Officine Mattio"],
+  ];
+  return blocks.filter((b) => b.length).map((b) => b.join("\n")).join("\n\n");
+}
