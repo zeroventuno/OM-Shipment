@@ -14,7 +14,12 @@ const money = (n: number | null, cur: string) => (n == null ? "—" : `${n.toLoc
 
 export function StatusBadge({ inv }: { inv: Pick<PurchaseInvoice, "status"> }) {
   const { t } = useTranslation();
-  const tone = inv.status === "done" ? "bg-secondary text-muted-foreground" : inv.status === "review" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-sky-900";
+  const tone = {
+    new: "bg-sky-100 text-sky-900",
+    review: "bg-amber-100 text-amber-900",
+    checked: "bg-emerald-100 text-emerald-900",
+    done: "bg-secondary text-muted-foreground",
+  }[inv.status] ?? "bg-secondary text-muted-foreground";
   return <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${tone}`}>{t(`mg.status.${inv.status}`)}</span>;
 }
 

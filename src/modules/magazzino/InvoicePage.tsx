@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Check, FileSpreadsheet, FileText, Loader2, Plus, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, FileSpreadsheet, FileText, ListChecks, Loader2, Plus, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -239,13 +239,19 @@ export default function InvoicePage() {
             run("delete", async () => { await deleteInvoice(data); await qc.invalidateQueries({ queryKey: INVOICES_KEY }); navigate("/magazzino"); });
           }
         }}><Trash2 className="mr-2 h-4 w-4" />{t("mg.delete")}</Button>
-        {data.status === "done" ? (
-          <Button variant="outline" onClick={() => run("reopen", async () => { await updateInvoice(id, { status: "review" }); await refresh(); })}><RotateCcw className="mr-2 h-4 w-4" />{t("mg.reopen")}</Button>
-        ) : data.status === "review" && (
-          <Button variant="outline" disabled={dirty || !!busy} onClick={() => {
-            if (window.confirm(t("mg.doneConfirm"))) run("done", async () => { await markDone(data); await refresh(); });
-          }}><Check className="mr-2 h-4 w-4" />{t("mg.done")}</Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {(data.status === "done" || data.status === "checked") && (
+            <Button variant="outline" disabled={dirty || !!busy} onClick={() => run("reopen", async () => { await updateInvoice(id, { status: "review" }); await refresh(); })}><RotateCcw className="mr-2 h-4 w-4" />{t(data.status === "done" ? "mg.reopen" : "mg.uncheck")}</Button>
+          )}
+          {data.status === "review" && (
+            <Button disabled={dirty || !!busy} onClick={() => run("check", async () => { await updateInvoice(id, { status: "checked" }); await refresh(); })}><ListChecks className="mr-2 h-4 w-4" />{t("mg.check")}</Button>
+          )}
+          {(data.status === "review" || data.status === "checked") && (
+            <Button variant={data.status === "checked" ? "default" : "outline"} disabled={dirty || !!busy} onClick={() => {
+              if (window.confirm(t("mg.doneConfirm"))) run("done", async () => { await markDone(data); await refresh(); });
+            }}><Check className="mr-2 h-4 w-4" />{t("mg.done")}</Button>
+          )}
+        </div>
       </div>
 
       {dirty && (

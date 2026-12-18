@@ -13,7 +13,8 @@ export const INVOICES_KEY = ["purchase_invoices"];
 export const FAMILIES_KEY = ["item_families"];
 const BUCKET = "invoices";
 
-export type InvoiceStatus = "new" | "review" | "done";
+/** new: da leggere · review: da controllare · checked: controllata, manca il Mexal · done: caricata nel Mexal */
+export type InvoiceStatus = "new" | "review" | "checked" | "done";
 export interface PurchaseInvoice extends ReadInvoice {
   id: string;
   exchange_rate: number | null;
