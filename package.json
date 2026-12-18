@@ -19,7 +19,6 @@
     "pickup-link": "node --env-file=.env scripts/pickup-link.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.16.0",
     "@fontsource/aileron": "^5.2.5",
     "@hookform/resolvers": "^5.9.2",
     "@radix-ui/react-dialog": "^1.1.7",

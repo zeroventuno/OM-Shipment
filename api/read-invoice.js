@@ -1,18 +1,18 @@
 /* global process, Buffer */
 /*
- * Lê uma fatura de fornecedor com a IA (Claude) — Vercel Function.
+ * Lê uma fatura de fornecedor com a IA (OpenAI) — Vercel Function.
  *
  * Usada para as faturas digitalizadas (sem texto) e para os fornecedores que
  * o Gestionale ainda não sabe ler sozinho. O arquivo já está no bucket
  * privado "invoices"; a função baixa com o token de quem chama (só quem tem
- * login consegue) e manda para a API da Anthropic. A chave fica só no
- * servidor (ANTHROPIC_API_KEY na Vercel), nunca no navegador.
+ * login consegue) e manda para a API da OpenAI (Responses, com saída em JSON
+ * pelo SCHEMA). A chave fica só no servidor (OPENAI_API_KEY na Vercel), nunca
+ * no navegador. OPENAI_MODEL troca o modelo sem mexer no código.
  *
  * POST { path }  →  { invoice: { supplier, invoice_number, invoice_date, currency, total, meta, lines } }
  */
-import Anthropic from "@anthropic-ai/sdk";
-
-export const MODEL = "claude-opus-5-5";
+export const MODEL = "gpt-5";
+const OPENAI_URL = "https://api.openai.com/v1/responses";
 const MAX_BYTES = 20 * 1024 * 1024;
 
 const str = { type: ["string", "null"] };
@@ -72,11 +72,11 @@ const mediaOf = (path, type) => {
   return null;
 };
 
-export async function readInvoice({ body, auth, env, fetchImpl = fetch, client }) {
+export async function readInvoice({ body, auth, env, fetchImpl = fetch }) {
   const url = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").replace(/\/$/, "");
   const anon = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
   if (!url || !anon) return { status: 500, json: { error: "not_configured" } };
-  if (!env.ANTHROPIC_API_KEY && !client) return { status: 503, json: { error: "missing_ai_key" } };
+  if (!env.OPENAI_API_KEY) return { status: 503, json: { error: "missing_ai_key" } };
 
   const token = /^Bearer (.+)$/.exec(auth || "")?.[1];
   if (!token) return { status: 401, json: { error: "login_required" } };
@@ -95,24 +95,38 @@ export async function readInvoice({ body, auth, env, fetchImpl = fetch, client }
   const bytes = Buffer.from(await file.arrayBuffer());
   if (bytes.length > MAX_BYTES) return { status: 413, json: { error: "file_too_large" } };
 
-  const data = bytes.toString("base64");
-  const source = { type: "base64", media_type: media, data };
-  const ai = client || new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
-  const response = await ai.beta.messages.create({
-    model: MODEL,
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
-    messages: [{
-      role: "user",
-      content: [media === "application/pdf" ? { type: "document", source } : { type: "image", source }, { type: "text", text: PROMPT }],
-    }],
+  const dataUrl = `data:${media};base64,${bytes.toString("base64")}`;
+  const name = path.split("/").pop() || "invoice.pdf";
+  const model = env.OPENAI_MODEL || MODEL;
+  const res = await fetchImpl(OPENAI_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
+    body: JSON.stringify({
+      model,
+      ...(/^(gpt-5|o\d)/.test(model) ? { reasoning: { effort: "low" } } : {}),
+      max_output_tokens: 32000,
+      store: false,
+      text: { format: { type: "json_schema", name: "supplier_invoice", schema: SCHEMA, strict: true } },
+      input: [{
+        role: "user",
+        content: [
+          media === "application/pdf"
+            ? { type: "input_file", filename: name, file_data: dataUrl }
+            : { type: "input_image", image_url: dataUrl },
+          { type: "input_text", text: PROMPT },
+        ],
+      }],
+    }),
   });
+  if (res.status === 429) return { status: 429, json: { error: "ai_busy" } };
+  if (res.status === 401 || res.status === 403) return { status: 503, json: { error: "missing_ai_key" } };
+  if (!res.ok) return { status: 502, json: { error: "ai_failed" } };
+  const response = await res.json();
 
-  if (response.stop_reason === "refusal") return { status: 422, json: { error: "ai_refused" } };
-  if (response.stop_reason === "max_tokens") return { status: 422, json: { error: "too_many_lines" } };
-  const text = response.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+  if (response.status === "incomplete" && response.incomplete_details?.reason === "max_output_tokens") return { status: 422, json: { error: "too_many_lines" } };
+  const parts = (response.output || []).filter((o) => o.type === "message").flatMap((o) => o.content || []);
+  if (parts.some((c) => c.type === "refusal")) return { status: 422, json: { error: "ai_refused" } };
+  const text = parts.filter((c) => c.type === "output_text").map((c) => c.text).join("");
   let invoice;
   try {
     invoice = JSON.parse(text);
