@@ -37,6 +37,8 @@ export interface InvoiceMeta {
   net_weight?: number | null;
   payment_terms?: string | null;
   incoterm?: string | null;
+  /** Spese fora dos artigos (frete, embalagem…), que entram no total da fatura. */
+  charges?: number | null;
 }
 
 export interface ReadInvoice {
@@ -195,8 +197,9 @@ export interface InvoiceCheck {
   badLines: string[];
 }
 
-export function checkInvoice(inv: Pick<ReadInvoice, "total" | "lines">): InvoiceCheck {
-  const linesTotal = round(inv.lines.reduce((s, l) => s + (Number(l.amount) || 0), 0));
+export function checkInvoice(inv: Pick<ReadInvoice, "total" | "lines"> & { meta?: InvoiceMeta | null }): InvoiceCheck {
+  // as spese (frete…) entram na soma: o total da fatura as inclui
+  const linesTotal = round(inv.lines.reduce((s, l) => s + (Number(l.amount) || 0), 0) + (Number(inv.meta?.charges) || 0));
   const badLines = inv.lines
     .filter((l) => Math.abs(round((Number(l.qty) || 0) * (Number(l.unit_price) || 0)) - (Number(l.amount) || 0)) > 0.02)
     .map((l) => l.pos || l.code);

@@ -30,10 +30,11 @@ export const SCHEMA = {
     meta: {
       type: "object",
       additionalProperties: false,
-      required: ["order_ref", "order_date", "delivery_note", "delivery_date", "supplier_order", "customer_no", "packages", "gross_weight", "net_weight", "payment_terms", "incoterm"],
+      required: ["order_ref", "order_date", "delivery_note", "delivery_date", "supplier_order", "customer_no", "packages", "gross_weight", "net_weight", "payment_terms", "incoterm", "charges"],
       properties: {
         order_ref: str, order_date: str, delivery_note: str, delivery_date: str, supplier_order: str, customer_no: str,
         packages: num, gross_weight: num, net_weight: num, payment_terms: str, incoterm: str,
+        charges: { type: ["number", "null"], description: "Somma delle righe che non sono articoli (trasporto, imballo, spese)" },
       },
     },
     lines: {
@@ -41,10 +42,13 @@ export const SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["pos", "code", "description", "qty", "unit_price", "amount", "hs", "origin"],
+        required: ["pos", "code", "description", "qty", "unit_price", "discount", "amount", "hs", "origin"],
         properties: {
           pos: { type: "string" }, code: { type: "string" }, description: { type: "string" },
-          qty: { type: "number" }, unit_price: { type: "number" }, amount: { type: "number" }, hs: str, origin: str,
+          qty: { type: "number" },
+          unit_price: { type: "number", description: "Prezzo unitario come scritto (di listino, prima dello sconto di riga)" },
+          discount: { type: ["number", "null"], description: "Sconto di riga in percentuale (35 per 35%), se c'è" },
+          amount: { type: "number" }, hs: str, origin: str,
         },
       },
     },
@@ -59,9 +63,10 @@ Regole:
 - currency: la valuta della fattura; total: l'importo finale da pagare in quella valuta.
 - lines: una voce per ogni riga di articolo, nell'ordine della fattura. Se lo stesso articolo compare su più righe (anche con lo stesso prezzo), restano righe separate: non unire niente.
 - code: il codice articolo del fornitore; description: la descrizione dell'articolo (senza codice doganale né paese di origine); pos: il numero di riga se c'è, altrimenti "".
-- qty, unit_price, amount: numeri semplici (1987.08, non "1.987,08"). amount è il totale della riga.
+- qty, unit_price, amount: numeri semplici (1987.08, non "1.987,08"). amount è il totale della riga (già scontato).
+- unit_price è il prezzo unitario come scritto; se la riga ha una colonna sconto (Discount %, Sconto %, Rabatt), metti la percentuale in discount (35 per 35%), altrimenti null.
 - hs e origin: codice doganale e paese di origine della riga, se scritti; altrimenti null.
-- Non includere righe che non sono articoli (spese di trasporto, totali, IVA) tra le lines.
+- Non includere righe che non sono articoli (spese di trasporto, imballo, totali, IVA) tra le lines: somma i loro importi in meta.charges (null se non ci sono). Così le lines più meta.charges danno il totale della fattura.
 - Ignora segni a mano, spunte e timbri. Se un dato non c'è, usa null.`;
 
 const mediaOf = (path, type) => {

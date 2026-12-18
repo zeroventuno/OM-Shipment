@@ -117,18 +117,35 @@ async function readWithAi(path: string): Promise<ReadInvoice> {
   return normalize(json.invoice);
 }
 
+/**
+ * Preço unitário líquido (o que vai ao Mexal): com desconto de linha, aplica o
+ * desconto; sem desconto mas com conta que não fecha, usa total ÷ quantidade.
+ */
+export function netUnitPrice(qty: number, unit: number, amount: number, discount: number | null | undefined): number {
+  const r4 = (n: number) => Math.round(n * 10000) / 10000;
+  const closes = (u: number) => Math.abs(Math.round(qty * u * 100) / 100 - amount) <= 0.02;
+  if (discount && discount > 0 && discount < 100) {
+    const net = r4(unit * (1 - discount / 100));
+    if (!amount || closes(net)) return net;
+  }
+  if (qty > 0 && amount > 0 && !closes(unit)) return r4(amount / qty);
+  return unit;
+}
+
 /** Limpa o que veio da IA: números, moeda, família. */
 export function normalize(raw: Partial<ReadInvoice> | null | undefined): ReadInvoice {
   const lines = (raw?.lines ?? []).map((l, i) => {
     const description = String(l?.description ?? "").trim();
+    const qty = parseAmount(l?.qty as never) ?? 0;
+    const amount = parseAmount(l?.amount as never) ?? 0;
     return {
       pos: String(l?.pos || String((i + 1) * 10).padStart(5, "0")),
       code: String(l?.code ?? "").trim(),
       description,
       family: familyPrefix(description),
-      qty: parseAmount(l?.qty as never) ?? 0,
-      unit_price: parseAmount(l?.unit_price as never) ?? 0,
-      amount: parseAmount(l?.amount as never) ?? 0,
+      qty,
+      unit_price: netUnitPrice(qty, parseAmount(l?.unit_price as never) ?? 0, amount, parseAmount((l as { discount?: unknown })?.discount as never)),
+      amount,
       hs: l?.hs ? String(l.hs) : null,
       origin: l?.origin ? String(l.origin) : null,
     };
@@ -141,7 +158,7 @@ export function normalize(raw: Partial<ReadInvoice> | null | undefined): ReadInv
     invoice_date: date,
     currency,
     total: parseAmount(raw?.total as never),
-    meta: raw?.meta ?? {},
+    meta: { ...(raw?.meta ?? {}), charges: parseAmount(raw?.meta?.charges as never) || null },
     lines,
   };
 }

@@ -144,6 +144,7 @@ export default function InvoicePage() {
           <Field label={t("mg.netWeight")}><NumField value={draft.meta.net_weight ?? null} onChange={(n) => setMeta({ net_weight: n })} /></Field>
           <Field label={t("mg.incoterm")}><Input value={draft.meta.incoterm ?? ""} onChange={(e) => setMeta({ incoterm: e.target.value || null })} /></Field>
           <Field label={t("mg.payment")}><Input value={draft.meta.payment_terms ?? ""} onChange={(e) => setMeta({ payment_terms: e.target.value || null })} /></Field>
+          <Field label={t("mg.charges")}><NumField value={draft.meta.charges ?? null} onChange={(n) => setMeta({ charges: n })} /></Field>
         </div>
       </section>
 
