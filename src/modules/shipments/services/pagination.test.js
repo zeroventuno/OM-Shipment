@@ -73,3 +73,35 @@ describe('documentos longos quebram em páginas', () => {
         expect(pages.flat().filter((t) => t.y < 40 && !t.s.startsWith('OFFICINE MATTIO SRL ·') && !/ · \d+\/\d+$/.test(t.s))).toEqual([]);
     });
 });
+
+describe('PDF de exportação carregado de novo como fatura', () => {
+    const fakeInvoice = async () => {
+        const d = await PDFDocument.create();
+        d.addPage([595, 842]).drawText('FATTURA 269', { x: 50, y: 800 });
+        return d.save();
+    };
+    const build = (invoiceBytes) => buildExportPdf({
+        invoiceBytes, invoiceNumber: '269', invoiceDate: '2026-12-17', includeEur1: true,
+        commercial: { consignee: party, buyer: null, items, parcels, terms: 'DAP', freight: 650, statement: null },
+        packing: { consignee: party, buyer: null, parcels, items, ddt: null, reference: '7870' },
+        today: '2026-12-18',
+    });
+
+    it('fica só a página da fatura, sem repetir os documentos antigos', async () => {
+        const first = await build(await fakeInvoice());
+        const again = await build(first);
+        const a = await PDFDocument.load(first);
+        const b = await PDFDocument.load(again);
+        expect(b.getPageCount()).toBe(a.getPageCount());
+        const pages = await textByPage(again);
+        expect(pages.filter((p) => p.some((t) => t.s === 'FATTURA 269'))).toHaveLength(1);
+        expect(pages.filter((p) => p.some((t) => t.s === 'COMMERCIAL INVOICE'))).toHaveLength(1);
+    });
+
+    it('PDF antigo sem a marca: corta na primeira página desenhada pelo sistema', async () => {
+        const first = await PDFDocument.load(await build(await fakeInvoice()));
+        first.setSubject('');
+        const again = await build(await first.save());
+        expect((await PDFDocument.load(again)).getPageCount()).toBe(first.getPageCount());
+    });
+});

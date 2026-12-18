@@ -181,9 +181,12 @@ export async function buildExportPdf({
 
     const signature = signatureBytes ? await doc.embedPng(signatureBytes) : null;
 
+    let invoicePages = 0;
     if (invoiceBytes) {
         const src = await PDFDocument.load(invoiceBytes, { ignoreEncryption: true });
-        const pages = await doc.copyPages(src, src.getPageIndices());
+        // a "fatura" carregada pode ser um PDF de exportação gerado antes: fica só a fatura
+        const pages = await doc.copyPages(src, invoicePageIndices(src));
+        invoicePages = pages.length;
         pages.forEach((p) => doc.addPage(p));
         if (signature && pages.length) {
             // assinatura colada à mão (anotação "Stamp", ex.: Pré-visualização do Mac) sai, para não ficar duplicada
@@ -206,7 +209,34 @@ export async function buildExportPdf({
     renderDocument(ctx, freeExportBlocks({ invoiceNumber, invoiceDate, today }));
     if (includeEur1) renderDocument(ctx, eur1Blocks({ invoiceNumber, invoiceDate, today, origin, producer }));
 
+    // marca quantas páginas são da fatura, para reaproveitar este PDF como fatura depois
+    doc.setSubject(`${EXPORT_MARK}${invoicePages}`);
     return doc.save();
+}
+
+const EXPORT_MARK = 'OM export · invoice pages: ';
+/** Tamanho A4 das páginas que o sistema desenha (a fatura do gestionale vem 595 × 842). */
+const isDrawnA4 = (p) => { const { width, height } = p.getSize(); return Math.abs(width - 595.28) < 0.01 && Math.abs(height - 841.89) < 0.01; };
+
+/**
+ * Páginas da fatura num PDF carregado como fatura. Se for um PDF de exportação
+ * já gerado pelo sistema (ou juntado à mão a partir dele), devolve só as
+ * páginas da fatura: pela marca gravada no PDF ou, sem marca, as páginas do
+ * começo até a primeira desenhada pelo sistema (A4 do pdf-lib, 595,28 × 841,89,
+ * quando a fatura não é desse tamanho). Qualquer outro PDF vai inteiro.
+ */
+export function invoicePageIndices(src) {
+    const all = src.getPageIndices();
+    let subject = '';
+    try { subject = src.getSubject() || ''; } catch { /* sem metadados */ }
+    if (subject.startsWith(EXPORT_MARK)) {
+        const n = Number(subject.slice(EXPORT_MARK.length));
+        if (Number.isInteger(n) && n > 0 && n <= all.length) return all.slice(0, n);
+    }
+    const pages = src.getPages();
+    const first = pages.findIndex(isDrawnA4);
+    if (first > 0) return all.slice(0, first);
+    return all;
 }
 
 /**
