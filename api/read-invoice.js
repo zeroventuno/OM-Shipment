@@ -11,7 +11,7 @@
  *
  * POST { path }  →  { invoice: { supplier, invoice_number, invoice_date, currency, total, meta, lines } }
  */
-export const MODEL = "gpt-5";
+export const MODEL = "gpt-6.2-sol"; // gpt-5 saiu da API em 11/12/2026 (substituto oficial)
 const OPENAI_URL = "https://api.openai.com/v1/responses";
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -103,7 +103,7 @@ export async function readInvoice({ body, auth, env, fetchImpl = fetch }) {
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
     body: JSON.stringify({
       model,
-      ...(/^(gpt-5|o\d)/.test(model) ? { reasoning: { effort: "low" } } : {}),
+      ...(/^(gpt-[5-9]|o\d)/.test(model) ? { reasoning: { effort: "low" } } : {}),
       max_output_tokens: 32000,
       store: false,
       text: { format: { type: "json_schema", name: "supplier_invoice", schema: SCHEMA, strict: true } },
