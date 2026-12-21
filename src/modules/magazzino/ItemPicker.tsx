@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { MexalItem } from "./mexalMatch";
@@ -23,6 +24,8 @@ export function searchItems(items: MexalItem[], query: string, limit = 30): Mexa
  * Campo do artigo do Mexal: digita o código ou palavras da descrição
  * ("red 170 w/o") e escolhe na lista.
  */
+const LIMIT = 30;
+
 export default function ItemPicker({ value, onChange, items, invalid, label, placeholder }: {
   value: string;
   onChange: (code: string) => void;
@@ -31,11 +34,16 @@ export default function ItemPicker({ value, onChange, items, invalid, label, pla
   label: string;
   placeholder?: string;
 }) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const [pos, setPos] = useState<{ left: number; top: number; width: number } | null>(null);
   const ref = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => (query ? searchItems(items, query) : []), [items, query]);
+  const listRef = useRef<HTMLUListElement>(null);
+  // Busca um a mais que o limite só para saber se há mais resultados.
+  const found = useMemo(() => (query ? searchItems(items, query, LIMIT + 1) : []), [items, query]);
+  const results = found.slice(0, LIMIT);
+  const more = found.length > LIMIT;
   const open = query != null && pos != null && results.length > 0;
 
   const place = () => {
@@ -44,10 +52,16 @@ export default function ItemPicker({ value, onChange, items, invalid, label, pla
   };
   useEffect(() => {
     if (query == null) return;
-    const close = () => setPos(null);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+    // Rolar a própria lista não fecha nada; rolar a página acompanha o campo.
+    const follow = (e: Event) => {
+      if (listRef.current && e.target instanceof Node && listRef.current.contains(e.target)) return;
+      const r = ref.current?.getBoundingClientRect();
+      if (!r || r.bottom < 0 || r.top > window.innerHeight) setPos(null);
+      else setPos({ left: r.left, top: r.bottom + 4, width: Math.max(r.width, 460) });
+    };
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => { window.removeEventListener("scroll", follow, true); window.removeEventListener("resize", follow); };
   }, [query]);
 
   const pick = (code: string) => { onChange(code); setQuery(null); setPos(null); };
@@ -84,7 +98,9 @@ export default function ItemPicker({ value, onChange, items, invalid, label, pla
       />
       {open && createPortal(
         <ul
+          ref={listRef}
           role="listbox"
+          onMouseDown={(e) => e.preventDefault()}
           style={{ left: pos.left, top: pos.top, width: pos.width }}
           className="fixed z-50 max-h-72 overflow-auto rounded-xl border border-border bg-popover p-1 text-xs shadow-lg"
         >
@@ -101,6 +117,7 @@ export default function ItemPicker({ value, onChange, items, invalid, label, pla
               <span className="text-muted-foreground">{it.description}</span>
             </li>
           ))}
+          {more && <li className="px-2 py-1.5 text-muted-foreground italic">{t("mg.pickMore", { n: LIMIT })}</li>}
         </ul>,
         document.body,
       )}
