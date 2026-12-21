@@ -2,7 +2,7 @@ import { Navigate } from "react-router-dom";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Loader2, ShieldCheck, UserPlus } from "lucide-react";
+import { Copy, Link2, Loader2, ShieldCheck, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
@@ -140,16 +140,25 @@ function NewLogin() {
   const [email, setEmail] = useState("");
   const [ferie, setFerie] = useState<FerieLevel>("none");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const invite = useMutation({
-    mutationFn: () => createLogin(email, ferie),
-    onSuccess: () => {
-      setMsg({ ok: true, text: t("acc.invited", { email: email.trim() }) });
+    mutationFn: (mode: "email" | "link") => createLogin(email, ferie, mode),
+    onSuccess: (r, mode) => {
+      const who = email.trim();
+      if (mode === "link" && r.link) { setLink(r.link); setMsg({ ok: true, text: t("acc.linkReady", { email: who }) }); }
+      else setMsg({ ok: true, text: t("acc.invited", { email: who }) });
       setEmail(""); setFerie("none");
       qc.invalidateQueries({ queryKey: ACCESS_LIST_KEY });
     },
     onError: (e: { code?: string }) => setMsg({ ok: false, text: t(`acc.err.${e.code ?? "unexpected"}`, { defaultValue: t("acc.err.unexpected") }) }),
   });
-  const onSubmit = (e: FormEvent) => { e.preventDefault(); setMsg(null); if (email.trim()) invite.mutate(); };
+  const start = (mode: "email" | "link") => { setMsg(null); setLink(null); setCopied(false); if (email.trim()) invite.mutate(mode); };
+  const onSubmit = (e: FormEvent) => { e.preventDefault(); start("email"); };
+  const copy = async () => {
+    if (!link) return;
+    try { await navigator.clipboard.writeText(link); setCopied(true); } catch { setCopied(false); }
+  };
   return (
     <form onSubmit={onSubmit} className="max-w-3xl flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
       <h2 className="text-xs font-bold uppercase tracking-[0.12em]">{t("acc.new")}</h2>
@@ -166,10 +175,19 @@ function NewLogin() {
           </select>
         </label>
         <Button type="submit" disabled={!email.trim() || invite.isPending}>
-          {invite.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}{t("acc.invite")}
+          {invite.isPending && invite.variables === "email" ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}{t("acc.invite")}
+        </Button>
+        <Button type="button" variant="outline" disabled={!email.trim() || invite.isPending} onClick={() => start("link")}>
+          {invite.isPending && invite.variables === "link" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}{t("acc.makeLink")}
         </Button>
       </div>
       {msg && <p role={msg.ok ? "status" : "alert"} className={cn("text-sm font-medium", !msg.ok && "text-destructive")}>{msg.text}</p>}
+      {link && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="min-w-[16rem] flex-1 font-mono text-xs" aria-label={t("acc.copy")} />
+          <Button type="button" onClick={copy}><Copy className="h-4 w-4" />{copied ? t("acc.copied") : t("acc.copy")}</Button>
+        </div>
+      )}
     </form>
   );
 }

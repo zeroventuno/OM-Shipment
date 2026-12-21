@@ -8,7 +8,13 @@
  * SUPABASE_SERVICE_ROLE_KEY na Vercel, nunca no navegador). A pessoa recebe
  * um e-mail, abre o link e cria a própria senha em /reset-password.
  *
- * POST { email, ferie?: "none" | "view" | "approve" }  →  { ok, user_id }
+ * Com mode "link" nenhum e-mail é enviado: o Supabase só gera o link do
+ * convite (admin/generate_link) e o administrador manda por WhatsApp. Serve
+ * enquanto o projeto não tem SMTP próprio, e também para um convite pendente
+ * (gera um link novo para a mesma pessoa).
+ *
+ * POST { email, ferie?: "none" | "view" | "approve", mode?: "email" | "link" }
+ *   →  { ok, user_id, link? }
  */
 
 const LEVELS = ["none", "view", "approve"];
@@ -26,6 +32,7 @@ export async function createLogin({ body, auth, env, fetchImpl = fetch, origin }
   const email = String(body?.email || "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) return { status: 400, json: { error: "invalid_email" } };
   const ferie = LEVELS.includes(body?.ferie) ? body.ferie : "none";
+  const byLink = body?.mode === "link";
 
   // quem chama é administrador?
   const asCaller = { apikey: anon, Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
@@ -34,14 +41,19 @@ export async function createLogin({ body, auth, env, fetchImpl = fetch, origin }
 
   // convite (funciona com o cadastro público desligado)
   const redirect = `${origin}/reset-password`;
-  const inv = await fetchImpl(`${url}/auth/v1/invite?redirect_to=${encodeURIComponent(redirect)}`, {
-    method: "POST",
-    headers: { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-  });
-  const user = await inv.json().catch(() => ({}));
-  if (!inv.ok) {
-    const exists = inv.status === 422 || /already|registered|exists/i.test(user?.msg || user?.message || user?.error_description || "");
+  const asService = { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json" };
+  const inv = byLink
+    ? await fetchImpl(`${url}/auth/v1/admin/generate_link`, {
+        method: "POST", headers: asService, body: JSON.stringify({ type: "invite", email, redirect_to: redirect }),
+      })
+    : await fetchImpl(`${url}/auth/v1/invite?redirect_to=${encodeURIComponent(redirect)}`, {
+        method: "POST", headers: asService, body: JSON.stringify({ email }),
+      });
+  const res = await inv.json().catch(() => ({}));
+  const user = res?.user ?? res;
+  const link = res?.action_link ?? res?.properties?.action_link ?? null;
+  if (!inv.ok || (byLink && !link)) {
+    const exists = inv.status === 422 || /already|registered|exists/i.test(res?.msg || res?.message || res?.error_description || "");
     return { status: exists ? 409 : 502, json: { error: exists ? "already_exists" : "invite_failed" } };
   }
 
@@ -51,7 +63,7 @@ export async function createLogin({ body, auth, env, fetchImpl = fetch, origin }
       method: "POST", headers: asCaller, body: JSON.stringify({ target: user.id, area: "ferie", level: ferie }),
     });
   }
-  return { status: 200, json: { ok: true, user_id: user?.id ?? null } };
+  return { status: 200, json: byLink ? { ok: true, user_id: user?.id ?? null, link } : { ok: true, user_id: user?.id ?? null } };
 }
 
 export default async function handler(req, res) {

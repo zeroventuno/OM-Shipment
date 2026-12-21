@@ -45,4 +45,24 @@ describe("criar login", () => {
     const r = await createLogin({ body: { email: "a@b.it" }, auth: "Bearer t", env, fetchImpl: f.impl, origin: "https://om.app" });
     expect(r).toEqual({ status: 409, json: { error: "already_exists" } });
   });
+
+  it("modo link: gera o link sem mandar e-mail e devolve para copiar", async () => {
+    const f = fakeFetch({ is_app_admin: () => reply(200, true), "/admin/generate_link": () => reply(200, { id: "u2", action_link: "https://x.supabase.co/auth/v1/verify?token=abc&type=invite" }), access_admin_set: () => reply(200, { ok: true }) });
+    const r = await createLogin({ body: { email: "nuova@om.it", ferie: "view", mode: "link" }, auth: "Bearer t", env, fetchImpl: f.impl, origin: "https://om.app" });
+    expect(r).toEqual({ status: 200, json: { ok: true, user_id: "u2", link: "https://x.supabase.co/auth/v1/verify?token=abc&type=invite" } });
+    expect(f.calls.some((c) => c.url.includes("/auth/v1/invite"))).toBe(false);
+    const gen = f.calls.find((c) => c.url.includes("/admin/generate_link"));
+    expect(JSON.parse(gen.init.body)).toEqual({ type: "invite", email: "nuova@om.it", redirect_to: "https://om.app/reset-password" });
+    expect(gen.init.headers.Authorization).toBe("Bearer service");
+    expect(JSON.parse(f.calls.at(-1).init.body)).toEqual({ target: "u2", area: "ferie", level: "view" });
+  });
+
+  it("modo link: aceita a resposta no formato com properties e trata login já confirmado", async () => {
+    const ok = fakeFetch({ is_app_admin: () => reply(200, true), "/admin/generate_link": () => reply(200, { user: { id: "u3" }, properties: { action_link: "https://l" } }) });
+    expect((await createLogin({ body: { email: "a@b.it", mode: "link" }, auth: "Bearer t", env, fetchImpl: ok.impl, origin: "https://om.app" })).json).toEqual({ ok: true, user_id: "u3", link: "https://l" });
+    const dup = fakeFetch({ is_app_admin: () => reply(200, true), "/admin/generate_link": () => reply(422, { msg: "A user with this email address has already been registered" }) });
+    expect((await createLogin({ body: { email: "a@b.it", mode: "link" }, auth: "Bearer t", env, fetchImpl: dup.impl, origin: "https://om.app" })).json.error).toBe("already_exists");
+    const empty = fakeFetch({ is_app_admin: () => reply(200, true), "/admin/generate_link": () => reply(200, { id: "u4" }) });
+    expect((await createLogin({ body: { email: "a@b.it", mode: "link" }, auth: "Bearer t", env, fetchImpl: empty.impl, origin: "https://om.app" })).status).toBe(502);
+  });
 });
