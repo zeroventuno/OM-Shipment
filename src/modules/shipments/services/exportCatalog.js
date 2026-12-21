@@ -10,7 +10,7 @@ export function filterCatalog(rows, query) {
     const words = fold(query).split(/\s+/).filter(Boolean);
     if (!words.length) return rows;
     return rows.filter((r) => {
-        const hay = fold([r.item, r.description_en, r.hs_code, String(r.hs_code || '').replace(/\./g, ''), r.hs_note, r.origin].join(' '));
+        const hay = fold([r.item, r.description_en, r.hs_code, String(r.hs_code || '').replace(/\./g, ''), r.cn_code, String(r.cn_code || '').replace(/\D/g, ''), r.hs_note, r.origin].join(' '));
         return words.every((w) => hay.includes(w));
     });
 }

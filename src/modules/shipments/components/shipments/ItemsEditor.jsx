@@ -1,11 +1,12 @@
-import { useId } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { itemsTotal, money } from '../../services/importDocs';
 import { hsDiffers, itemFromCatalog, matchCatalogInfo, missingGender } from '../../services/invoiceParser';
 import { emptyItem, cleanItems, productIdSuggestions } from '../../services/docItems';
-import { destCode, itemFromReference, refById } from '../../services/hsReference';
+import { destCode, filterReference, itemFromReference, refById } from '../../services/hsReference';
+import { filterCatalog } from '../../services/exportCatalog';
 
 /**
  * Lista de artigos para documentos de alfândega (proforma IMP e Commercial
@@ -30,8 +31,6 @@ export function ItemsEditor({ items, setItems, catalog, refs = [], destIso = nul
         const row = { ...emptyItem(), ...itemFromReference(r) };
         setItems((l) => (l.length === 1 && !l[0].description ? [row] : [...l, row]));
     };
-    // tabela HS por categoria, para os produtos que não estão no catálogo
-    const refGroups = [...new Set(refs.map((r) => r.category))].map((cat) => [cat, refs.filter((r) => r.category === cat && (r.cn8 || r.hs6))]);
     // escolher o produto da linha (e assim relacionar o código da fatura);
     // escolhido à mão, está confirmado
     const pickProduct = (i, id, sure = true) => {
@@ -59,21 +58,8 @@ export function ItemsEditor({ items, setItems, catalog, refs = [], destIso = nul
     return (
         <div className="space-y-2">
             <span className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label || t('imp.items')}</span>
-            {catalog.length > 0 && (
-                <select className={small} value="" onChange={(e) => addFromCatalog(e.target.value)}>
-                    <option value="">{t('imp.fromCatalog')}</option>
-                    {catalog.map((c) => <option key={c.id} value={c.id}>{c.item}{c.hs_code ? ` · ${c.hs_code}` : ''}</option>)}
-                </select>
-            )}
-            {refs.length > 0 && (
-                <select className={small} value="" onChange={(e) => addFromReference(e.target.value)}>
-                    <option value="">{t('exp.ci.fromRef')}</option>
-                    {refGroups.map(([cat, rows]) => (
-                        <optgroup key={cat} label={cat}>
-                            {rows.map((r) => <option key={r.ref_no} value={r.ref_no}>{r.product} · {r.cn8 || r.hs6}</option>)}
-                        </optgroup>
-                    ))}
-                </select>
+            {(catalog.length > 0 || refs.length > 0) && (
+                <ItemSearch catalog={catalog} refs={refs} destIso={destIso} onCatalog={addFromCatalog} onReference={addFromReference} />
             )}
             {items.map((it, i) => {
                 const dest = destCode(refById(refs, it.hs_ref), destIso);
@@ -129,6 +115,68 @@ export function ItemsEditor({ items, setItems, catalog, refs = [], destIso = nul
                 <Button type="button" variant="outlined" size="sm" onClick={() => setItems((l) => [...l, emptyItem()])}><Plus className="mr-1 h-4 w-4" />{t('imp.addItem')}</Button>
                 <span className="text-sm font-semibold tabular-nums">{t('Total')}: € {money(total)}</span>
             </div>
+        </div>
+    );
+}
+
+const LIMIT = 30;
+const COUNTRIES = ['GB', 'US', 'CH', 'CA', 'AU', 'JP', 'CN', 'KR', 'BR'];
+
+/** Códigos do país de destino; sem destino, os de todos os países da tabela. */
+function CountryCodes({ ref, destIso }) {
+    const { t } = useTranslation();
+    if (!ref) return null;
+    const dest = destCode(ref, destIso);
+    if (destIso) {
+        return <span className={dest ? '' : 'text-muted-foreground'}>{dest ? `${destIso} ${dest.code}` : t('exp.ci.noCountry', { country: destIso })}</span>;
+    }
+    const list = COUNTRIES.filter((k) => ref.national?.[k]);
+    return list.length ? <span>{list.map((k) => `${k} ${ref.national[k]}`).join(' · ')}</span> : null;
+}
+
+/**
+ * Um campo de busca para o catálogo da OM e a tabela HS de referência: cada
+ * resultado mostra o HS, o código CN da exportação e o código do país.
+ */
+function ItemSearch({ catalog, refs, destIso, onCatalog, onReference }) {
+    const { t } = useTranslation();
+    const [q, setQ] = useState('');
+    const own = useMemo(() => (q.trim() ? filterCatalog(catalog, q) : []), [catalog, q]);
+    const fromRef = useMemo(() => filterReference(refs, q), [refs, q]);
+    const pick = (fn, v) => { fn(v); setQ(''); };
+    const row = 'block w-full rounded px-2 py-1.5 text-left hover:bg-muted focus:bg-muted focus:outline-none';
+    const head = 'px-2 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground';
+    return (
+        <div className="space-y-1">
+            <div className="relative">
+                <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                <input type="search" className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-2 text-sm" placeholder={t('exp.ci.search')} aria-label={t('exp.ci.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+            {q.trim() && (
+                <div className="max-h-80 overflow-y-auto rounded-md border border-border bg-card p-1 text-sm">
+                    {!own.length && !fromRef.length && <p className="px-2 py-1.5 text-muted-foreground">{t('exp.ci.noResults')}</p>}
+                    {own.length > 0 && <p className={head}>{t('exp.ci.resCatalog')}</p>}
+                    {own.slice(0, LIMIT).map((c) => (
+                        <button key={c.id} type="button" className={row} onClick={() => pick(onCatalog, c.id)}>
+                            <span className="block">{c.item}</span>
+                            <span className="block text-xs text-muted-foreground">
+                                {[c.hs_code && `HS ${c.hs_code}`, c.cn_code && `CN ${c.cn_code}`].filter(Boolean).join(' · ')}
+                                {refById(refs, c.hs_ref) && ' · '}<CountryCodes ref={refById(refs, c.hs_ref)} destIso={destIso} />
+                            </span>
+                        </button>
+                    ))}
+                    {fromRef.length > 0 && <p className={head}>{t('exp.ci.resRef')}</p>}
+                    {fromRef.slice(0, LIMIT).map((r) => (
+                        <button key={r.ref_no} type="button" className={row} onClick={() => pick(onReference, r.ref_no)}>
+                            <span className="block">{r.product} <span className="text-xs text-muted-foreground">({r.category})</span></span>
+                            <span className="block text-xs text-muted-foreground">
+                                {[r.hs6 && `HS ${r.hs6}`, r.cn8 && `CN ${r.cn8}`].filter(Boolean).join(' · ')} · <CountryCodes ref={r} destIso={destIso} />
+                            </span>
+                        </button>
+                    ))}
+                    {(own.length > LIMIT || fromRef.length > LIMIT) && <p className="px-2 py-1.5 text-xs text-muted-foreground">{t('exp.ci.more', { n: LIMIT })}</p>}
+                </div>
+            )}
         </div>
     );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { destCode, destIso, itemFromReference, matchReference, refById } from './hsReference';
+import { destCode, destIso, filterReference, itemFromReference, matchReference, refById } from './hsReference';
 
 const refs = [
     { ref_no: 6, product: 'Frame, carbon fibre', description_en: 'Bicycle frame', hs6: '8714.91', cn8: '8714 91 10', national: { US: '8714.91.20.00', GB: '8714911039' }, national_notes: { US: 'value > USD 600' } },
@@ -30,5 +30,23 @@ describe('tabela HS de referência', () => {
         expect(matchReference('CARBON FRAME XL', refs)?.ref_no).toBe(6);
         expect(matchReference('GROUPSET SRAM', refs)).toBeNull();
         expect(matchReference('MAGLIA', refs)).toBeNull();
+    });
+});
+
+describe('filterReference', () => {
+    const refs = [
+        { ref_no: 1, category: 'Complete bicycles', product: 'Road bicycle, complete', description_en: 'Road bicycle', hs6: '8712.00', cn8: '8712 00 30', national: { US: '8712.00.25.00' } },
+        { ref_no: 15, category: 'Wheels and tyres', product: 'Tyre, clincher', description_en: 'Pneumatic tyre', hs6: '4011.50', cn8: '4011 50 00', national: {} },
+        { ref_no: 99, category: 'Other', product: 'No code', hs6: null, cn8: null, national: {} },
+    ];
+    it('acha pelo nome, pela categoria e pelos códigos sem pontos', () => {
+        expect(filterReference(refs, 'complete bicycle').map((r) => r.ref_no)).toEqual([1]);
+        expect(filterReference(refs, 'tyres').map((r) => r.ref_no)).toEqual([15]);
+        expect(filterReference(refs, '871200').map((r) => r.ref_no)).toEqual([1]);
+        expect(filterReference(refs, '8712.00.25').map((r) => r.ref_no)).toEqual([1]);
+    });
+    it('busca vazia e linhas sem código não aparecem', () => {
+        expect(filterReference(refs, '  ')).toEqual([]);
+        expect(filterReference(refs, 'no code')).toEqual([]);
     });
 });

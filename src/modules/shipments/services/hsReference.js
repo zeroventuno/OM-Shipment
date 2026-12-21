@@ -63,3 +63,22 @@ export function matchReference(description, refs) {
     }
     return best?.ref || null;
 }
+
+const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const digits = (s) => String(s || '').replace(/\D/g, '');
+
+/**
+ * Busca na tabela de referência: cada palavra precisa aparecer no produto,
+ * na categoria, na descrição ou em algum código (HS, CN ou de um país). Nos
+ * códigos os pontos e espaços não contam: "871200" acha "8712.00".
+ */
+export function filterReference(refs, query) {
+    const words = fold(query).split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    return refs.filter((r) => {
+        if (!r.cn8 && !r.hs6) return false;
+        const codes = [r.hs6, r.cn8, ...Object.values(r.national || {})];
+        const hay = fold([r.product, r.category, r.description_en, ...codes, ...codes.map(digits)].join(' '));
+        return words.every((w) => hay.includes(w));
+    });
+}
