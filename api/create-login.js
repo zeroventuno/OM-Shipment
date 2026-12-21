@@ -11,10 +11,11 @@
  * Com mode "link" nenhum e-mail é enviado: o Supabase só gera o link do
  * convite (admin/generate_link) e o administrador manda por WhatsApp. Serve
  * enquanto o projeto não tem SMTP próprio, e também para um convite pendente
- * (gera um link novo para a mesma pessoa).
+ * (gera um link novo para a mesma pessoa). Se a pessoa já tem login, o link
+ * gerado é o de escolher senha nova (recovery), na mesma /reset-password.
  *
  * POST { email, ferie?: "none" | "view" | "approve", mode?: "email" | "link" }
- *   →  { ok, user_id, link? }
+ *   →  { ok, user_id, link?, kind?: "invite" | "recovery" }
  */
 
 const LEVELS = ["none", "view", "approve"];
@@ -42,18 +43,26 @@ export async function createLogin({ body, auth, env, fetchImpl = fetch, origin }
   // convite (funciona com o cadastro público desligado)
   const redirect = `${origin}/reset-password`;
   const asService = { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json" };
-  const inv = byLink
-    ? await fetchImpl(`${url}/auth/v1/admin/generate_link`, {
-        method: "POST", headers: asService, body: JSON.stringify({ type: "invite", email, redirect_to: redirect }),
-      })
+  const generate = (type) => fetchImpl(`${url}/auth/v1/admin/generate_link`, {
+    method: "POST", headers: asService, body: JSON.stringify({ type, email, redirect_to: redirect }),
+  });
+  let kind = "invite";
+  let inv = byLink
+    ? await generate("invite")
     : await fetchImpl(`${url}/auth/v1/invite?redirect_to=${encodeURIComponent(redirect)}`, {
         method: "POST", headers: asService, body: JSON.stringify({ email }),
       });
-  const res = await inv.json().catch(() => ({}));
+  let res = await inv.json().catch(() => ({}));
+  // login que já existe: no modo link, gera o link para escolher uma senha nova
+  if (byLink && !inv.ok && isExisting(inv, res)) {
+    kind = "recovery";
+    inv = await generate("recovery");
+    res = await inv.json().catch(() => ({}));
+  }
   const user = res?.user ?? res;
   const link = res?.action_link ?? res?.properties?.action_link ?? null;
   if (!inv.ok || (byLink && !link)) {
-    const exists = inv.status === 422 || /already|registered|exists/i.test(res?.msg || res?.message || res?.error_description || "");
+    const exists = isExisting(inv, res);
     return { status: exists ? 409 : 502, json: { error: exists ? "already_exists" : "invite_failed" } };
   }
 
@@ -63,7 +72,11 @@ export async function createLogin({ body, auth, env, fetchImpl = fetch, origin }
       method: "POST", headers: asCaller, body: JSON.stringify({ target: user.id, area: "ferie", level: ferie }),
     });
   }
-  return { status: 200, json: byLink ? { ok: true, user_id: user?.id ?? null, link } : { ok: true, user_id: user?.id ?? null } };
+  return { status: 200, json: byLink ? { ok: true, user_id: user?.id ?? null, link, kind } : { ok: true, user_id: user?.id ?? null } };
+}
+
+function isExisting(r, body) {
+  return r.status === 422 || /already|registered|exists/i.test(body?.msg || body?.message || body?.error_description || "");
 }
 
 export default async function handler(req, res) {

@@ -49,7 +49,7 @@ describe("criar login", () => {
   it("modo link: gera o link sem mandar e-mail e devolve para copiar", async () => {
     const f = fakeFetch({ is_app_admin: () => reply(200, true), "/admin/generate_link": () => reply(200, { id: "u2", action_link: "https://x.supabase.co/auth/v1/verify?token=abc&type=invite" }), access_admin_set: () => reply(200, { ok: true }) });
     const r = await createLogin({ body: { email: "nuova@om.it", ferie: "view", mode: "link" }, auth: "Bearer t", env, fetchImpl: f.impl, origin: "https://om.app" });
-    expect(r).toEqual({ status: 200, json: { ok: true, user_id: "u2", link: "https://x.supabase.co/auth/v1/verify?token=abc&type=invite" } });
+    expect(r).toEqual({ status: 200, json: { ok: true, user_id: "u2", link: "https://x.supabase.co/auth/v1/verify?token=abc&type=invite", kind: "invite" } });
     expect(f.calls.some((c) => c.url.includes("/auth/v1/invite"))).toBe(false);
     const gen = f.calls.find((c) => c.url.includes("/admin/generate_link"));
     expect(JSON.parse(gen.init.body)).toEqual({ type: "invite", email: "nuova@om.it", redirect_to: "https://om.app/reset-password" });
@@ -59,10 +59,30 @@ describe("criar login", () => {
 
   it("modo link: aceita a resposta no formato com properties e trata login já confirmado", async () => {
     const ok = fakeFetch({ is_app_admin: () => reply(200, true), "/admin/generate_link": () => reply(200, { user: { id: "u3" }, properties: { action_link: "https://l" } }) });
-    expect((await createLogin({ body: { email: "a@b.it", mode: "link" }, auth: "Bearer t", env, fetchImpl: ok.impl, origin: "https://om.app" })).json).toEqual({ ok: true, user_id: "u3", link: "https://l" });
+    expect((await createLogin({ body: { email: "a@b.it", mode: "link" }, auth: "Bearer t", env, fetchImpl: ok.impl, origin: "https://om.app" })).json).toEqual({ ok: true, user_id: "u3", link: "https://l", kind: "invite" });
     const dup = fakeFetch({ is_app_admin: () => reply(200, true), "/admin/generate_link": () => reply(422, { msg: "A user with this email address has already been registered" }) });
     expect((await createLogin({ body: { email: "a@b.it", mode: "link" }, auth: "Bearer t", env, fetchImpl: dup.impl, origin: "https://om.app" })).json.error).toBe("already_exists");
+    expect(dup.calls.filter((c) => c.url.includes("/admin/generate_link")).map((c) => JSON.parse(c.init.body).type)).toEqual(["invite", "recovery"]);
     const empty = fakeFetch({ is_app_admin: () => reply(200, true), "/admin/generate_link": () => reply(200, { id: "u4" }) });
     expect((await createLogin({ body: { email: "a@b.it", mode: "link" }, auth: "Bearer t", env, fetchImpl: empty.impl, origin: "https://om.app" })).status).toBe(502);
+  });
+
+  it("modo link com login que já existe: gera o link de senha nova", async () => {
+    const f = fakeFetch({
+      is_app_admin: () => reply(200, true),
+      "/admin/generate_link": (init) => JSON.parse(init.body).type === "invite"
+        ? reply(422, { msg: "A user with this email address has already been registered" })
+        : reply(200, { id: "u5", action_link: "https://x.supabase.co/auth/v1/verify?type=recovery" }),
+    });
+    const r = await createLogin({ body: { email: "a@b.it", mode: "link" }, auth: "Bearer t", env, fetchImpl: f.impl, origin: "https://om.app" });
+    expect(r).toEqual({ status: 200, json: { ok: true, user_id: "u5", link: "https://x.supabase.co/auth/v1/verify?type=recovery", kind: "recovery" } });
+    expect(JSON.parse(f.calls.at(-1).init.body)).toEqual({ type: "recovery", email: "a@b.it", redirect_to: "https://om.app/reset-password" });
+  });
+
+  it("e-mail normal não cai no link de senha nova", async () => {
+    const f = fakeFetch({ is_app_admin: () => reply(200, true), "/auth/v1/invite": () => reply(422, { msg: "already registered" }), "/admin/generate_link": () => reply(200, { action_link: "x" }) });
+    const r = await createLogin({ body: { email: "a@b.it" }, auth: "Bearer t", env, fetchImpl: f.impl, origin: "https://om.app" });
+    expect(r.status).toBe(409);
+    expect(f.calls.some((c) => c.url.includes("generate_link"))).toBe(false);
   });
 });

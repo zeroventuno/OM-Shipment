@@ -27,7 +27,7 @@ export const myAccessQuery = { queryKey: MY_ACCESS_KEY, queryFn: () => rpc<MyAcc
 export const ACCESS_LIST_KEY = ["access_list"];
 export const listAccess = () => rpc<UserAccess[]>("access_admin_list");
 /** Convida um login novo (função no servidor; confere se quem chama é administrador). */
-export async function createLogin(email: string, ferie: FerieLevel, mode: "email" | "link" = "email"): Promise<{ ok: boolean; user_id: string | null; link?: string }> {
+export async function createLogin(email: string, ferie: FerieLevel, mode: "email" | "link" = "email"): Promise<{ ok: boolean; user_id: string | null; link?: string; kind?: "invite" | "recovery" }> {
   const { data } = await requireSupabase().auth.getSession();
   const r = await fetch("/api/create-login", {
     method: "POST",

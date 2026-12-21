@@ -146,7 +146,7 @@ function NewLogin() {
     mutationFn: (mode: "email" | "link") => createLogin(email, ferie, mode),
     onSuccess: (r, mode) => {
       const who = email.trim();
-      if (mode === "link" && r.link) { setLink(r.link); setMsg({ ok: true, text: t("acc.linkReady", { email: who }) }); }
+      if (mode === "link" && r.link) { setLink(r.link); setMsg({ ok: true, text: t(r.kind === "recovery" ? "acc.linkRecovery" : "acc.linkReady", { email: who }) }); }
       else setMsg({ ok: true, text: t("acc.invited", { email: who }) });
       setEmail(""); setFerie("none");
       qc.invalidateQueries({ queryKey: ACCESS_LIST_KEY });
