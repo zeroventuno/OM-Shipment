@@ -56,6 +56,16 @@ export default function MexalSection({ inv, dirty, busy, run, setLine }: {
   const setParts = (i: number, parts: MexalPart[], extra: { arm_price?: number | null } = {}) => {
     const l = inv.lines[i];
     setLine(i, { mexal: { parts, ok: true, arm_price: "arm_price" in extra ? extra.arm_price : l.mexal?.arm_price ?? null } });
+    remember(l.code, parts);
+  };
+  // Guarda já na confirmação (não só no CSV): a próxima fatura do fornecedor
+  // vem certa mesmo que esta ainda não tenha ido para o Mexal.
+  const remember = (code: string, parts: MexalPart[]) => {
+    const same = parts.length === 1 && parts[0].code.trim() === code.trim();
+    if (!supplier || same || !parts.length || parts.some((p) => !known.has(p.code.trim()))) return;
+    saveItemMap(supplier, [{ code, parts }])
+      .then(() => qc.invalidateQueries({ queryKey: MEXAL_MAP_KEY }))
+      .catch(() => { /* fica para o CSV, que grava de novo */ });
   };
   const splitParts = (l: InvoiceLine): MexalPart[] => {
     const fc = crankInfo(l.description);
