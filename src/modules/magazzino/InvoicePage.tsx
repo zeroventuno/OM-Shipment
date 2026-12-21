@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Check, FileSpreadsheet, FileText, ListChecks, Loader2, Plus, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Check, FileSpreadsheet, FileText, ListChecks, Loader2, Plus, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,10 @@ import { StatusBadge, readErrorText } from "./MagazzinoPage";
 
 const fmt = (n: number | null | undefined, d = 2) => (n == null ? "—" : n.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const fmtQty = (n: number) => n.toLocaleString("it-IT", { maximumFractionDigits: 3 });
+
+const RATE_DIR_KEY = "mg.rateDir";
+/** O câmbio digitado na direção escolhida, convertido para 1 € = x moeda (e vice-versa). */
+const invertRate = (n: number | null) => (n && n > 0 ? 1 / n : null);
 
 type Draft = Pick<PurchaseInvoice, "supplier" | "invoice_number" | "invoice_date" | "currency" | "total" | "exchange_rate" | "meta" | "lines" | "notes">;
 const draftOf = (i: PurchaseInvoice): Draft => ({
@@ -34,6 +38,9 @@ export default function InvoicePage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [famEdits, setFamEdits] = useState<Record<string, string>>({});
+  // Direção em que o câmbio é digitado. No banco fica sempre 1 € = x moeda.
+  const [rateInv, setRateInv] = useState(() => { try { return localStorage.getItem(RATE_DIR_KEY) === "inv"; } catch { return false; } });
+  const flipRate = () => setRateInv((v) => { try { localStorage.setItem(RATE_DIR_KEY, v ? "eur" : "inv"); } catch { /* sem armazenamento */ } return !v; });
 
   useEffect(() => {
     if (inv.data && !dirty) setDraft(draftOf(inv.data));
@@ -132,7 +139,23 @@ export default function InvoicePage() {
           <Field label={t("mg.date")}><Input type="date" value={draft.invoice_date ?? ""} onChange={(e) => set({ invoice_date: e.target.value || null })} /></Field>
           <Field label={t("mg.currency")}><Input value={cur} maxLength={3} onChange={(e) => set({ currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })} className="font-mono uppercase" /></Field>
           <Field label={t("mg.total")}><NumField value={draft.total} onChange={(n) => set({ total: n })} /></Field>
-          {!isEur && <Field label={`${t("mg.rate")} · ${t("mg.rateHint", { cur })}`}><NumField value={draft.exchange_rate} decimals={6} onChange={(n) => set({ exchange_rate: n && n > 0 ? n : null })} placeholder="1,17" /></Field>}
+          {!isEur && (
+            <Field label={`${t("mg.rate")} · ${t(rateInv ? "mg.rateHintInv" : "mg.rateHint", { cur })}`}>
+              <div className="flex gap-2">
+                <NumField
+                  value={rateInv ? invertRate(draft.exchange_rate) : draft.exchange_rate}
+                  decimals={6}
+                  onChange={(n) => set({ exchange_rate: n && n > 0 ? (rateInv ? invertRate(n) : n) : null })}
+                  placeholder={rateInv ? "0,85" : "1,17"}
+                  className="flex-1"
+                />
+                <Button type="button" variant="outline" size="sm" className="h-9 shrink-0 px-2.5" onClick={flipRate} title={t("mg.rateFlip")} aria-label={t("mg.rateFlip")}>
+                  <ArrowLeftRight className="h-4 w-4" />
+                  <span className="ml-1.5 font-mono text-xs">{rateInv ? `${cur}→€` : `€→${cur}`}</span>
+                </Button>
+              </div>
+            </Field>
+          )}
           {!isEur && <Field label={t("mg.totalEur")}><p className="flex h-10 items-center font-semibold tabular-nums">{draft.total != null && draft.exchange_rate ? `${fmt(toEur(draft.total, cur, draft.exchange_rate))} €` : <span className="text-sm font-normal text-muted-foreground">{t("mg.rateNeeded")}</span>}</p></Field>}
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
