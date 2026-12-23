@@ -325,6 +325,16 @@ export function sectorConflictDays(
   return result;
 }
 
+/** Quem está fora num dia, com o pedido ou o evento de cada um (na ordem dos funcionários). */
+export function awayOn(day: string, employees: Employee[], leaves: Leave[], events: AgendaEvent[]) {
+  const on = absences(leaves, events).filter((a) => a.start_date <= day && day <= a.end_date);
+  return employees.flatMap((employee) => on.filter((a) => a.employee_id === employee.id).map((a) => ({
+    employee,
+    leave: a.source === "leave" ? leaves.find((l) => l.id === a.ref) : undefined,
+    event: a.source === "event" ? events.find((ev) => ev.id === a.ref) : undefined,
+  })));
+}
+
 export interface AwaySegment {
   start: string;
   end: string;

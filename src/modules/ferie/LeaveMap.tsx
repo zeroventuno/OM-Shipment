@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DayCardLayer } from "./DayCard";
 import { useSectorName, useSectors } from "./parts";
 import {
-  absences, addDays, awaySummary, orderedSectors, dayRange, closureOn, daysBetween, holidayKey, isActive, isDayOff, sectorConflictDays, vanClashes,
+  absences, addDays, awaySummary, AWAY_KINDS, orderedSectors, dayRange, closureOn, daysBetween, holidayKey, isActive, isDayOff, sectorConflictDays, vanClashes,
   type AgendaEvent, type Employee, type Leave, type Sector,
 } from "./logic";
 
@@ -35,7 +36,7 @@ interface Props {
   onEvent?: (event: AgendaEvent) => void;
 }
 
-type Bar = { key: string; start: string; end: string; label: string; style: CSSProperties; className?: string; title: string; onClick?: () => void };
+type Bar = { key: string; start: string; end: string; label: string; style: CSSProperties; className?: string; title: string; /** o card do dia já explica: sem a dica do navegador */ card?: boolean; onClick?: () => void };
 
 export function LeaveMap({ from, days, employees, leaves, events, vans = [], meId, today, onLeave, onEvent }: Props) {
   const { t, i18n } = useTranslation();
@@ -85,6 +86,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
       key: `l${l.id}`, start: l.start_date, end: l.end_date, label: l.hours ? `${String(l.hours).replace(".", ",")}h ${label}` : l.part !== "full" ? `½ ${label}` : label,
       title: `${nameOf(l.employee_id)} · ${label} · ${span(l.start_date, l.end_date)}`,
       style: approved ? APPROVED : PENDING,
+      card: true,
       className: approved ? "" : "border border-foreground/40 text-foreground",
       onClick: onLeave ? () => onLeave(l) : undefined,
     };
@@ -97,6 +99,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
       : ev.kind === "meeting" ? { backgroundColor: "hsl(var(--foreground))", color: "white" }
         : ev.kind === "van" ? { backgroundColor: clash ? "hsl(var(--destructive))" : "hsl(var(--primary-variant))", color: "white" }
           : AWAY,
+    card: AWAY_KINDS.includes(ev.kind),
     onClick: onEvent ? () => onEvent(ev) : undefined,
   });
 
@@ -115,7 +118,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
     const leave = s.refs.length === 1 ? leaves.find((l) => l.id === s.refs[0]) : undefined;
     const one = employees.find((e) => e.id === s.employee_ids[0]);
     return {
-      key: `s${sector}${s.start}`, start: s.start, end: s.end,
+      card: true, key: `s${sector}${s.start}`, start: s.start, end: s.end,
       label: names.length === 1 ? one?.first_name?.trim() || names[0] : String(names.length),
       title: `${names.join(", ")} · ${t(s.tone === "away" ? "fe.legend.away" : s.tone === "pending" ? "fe.legend.pending" : "fe.status.approved")} · ${span(s.start, s.end)}`,
       style: s.tone === "approved" ? APPROVED : s.tone === "pending" ? PENDING : AWAY,
@@ -125,8 +128,8 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
     };
   });
 
-  const Track = ({ bars, conflicts }: { bars: Bar[]; conflicts?: Set<string> }) => (
-    <div className="relative h-full min-h-9 shrink-0" style={{ width, backgroundImage: grid }}>
+  const Track = ({ bars, conflicts, ids }: { bars: Bar[]; conflicts?: Set<string>; ids?: string[] }) => (
+    <div data-away={ids?.join(",")} className="relative h-full min-h-9 shrink-0" style={{ width, backgroundImage: grid }}>
       {dates.map((d, i) => (isDayOff(d, events) || d === today || conflicts?.has(d)) && (
         <div key={d} aria-hidden="true" className={cn("absolute inset-y-0",
           conflicts?.has(d) ? "bg-destructive/25" : d === today ? "bg-foreground/10" : holidayKey(d) || closureOn(d, events) ? "bg-foreground/[0.12]" : "bg-foreground/[0.04]")}
@@ -137,7 +140,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
         const e = b.end > to ? to : b.end;
         const Tag = b.onClick ? "button" : "div";
         return (
-          <Tag key={b.key} type={b.onClick ? "button" : undefined} onClick={b.onClick} title={b.title}
+          <Tag key={b.key} type={b.onClick ? "button" : undefined} onClick={b.onClick} title={b.card ? undefined : b.title} aria-label={b.card ? b.title : undefined}
             className={cn("absolute inset-y-1.5 overflow-hidden rounded-sm px-1 text-left text-[10px] font-semibold leading-[18px] whitespace-nowrap", b.className, b.onClick && "hover:ring-2 hover:ring-foreground")}
             style={{ left: daysBetween(from, s) * DAY_W + 1, width: (daysBetween(s, e) + 1) * DAY_W - 2, ...b.style }}>
             {b.label}
@@ -147,8 +150,8 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
     </div>
   );
 
-  const Row = ({ name, sub, total, bars, faded, me, conflicts, header, onToggle, open }: {
-    name: string; sub?: string; total?: { days: string; people: string }; bars: Bar[]; faded?: boolean; me?: boolean; conflicts?: Set<string>;
+  const Row = ({ name, sub, total, ids, bars, faded, me, conflicts, header, onToggle, open }: {
+    name: string; sub?: string; total?: { days: string; people: string }; ids?: string[]; bars: Bar[]; faded?: boolean; me?: boolean; conflicts?: Set<string>;
     header?: boolean; onToggle?: () => void; open?: boolean;
   }) => (
     <div className={cn("flex border-b border-border/60", header && "bg-secondary/40")}>
@@ -170,7 +173,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
           {sub && <div className="truncate text-[10px] text-muted-foreground">{sub}</div>}
         </div>
       )}
-      <div className={cn("flex", faded && "opacity-60")}><Track bars={bars} conflicts={conflicts} /></div>
+      <div className={cn("flex", faded && "opacity-60")}><Track bars={bars} conflicts={conflicts} ids={ids} /></div>
     </div>
   );
 
@@ -185,6 +188,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
         <Legend className="bg-destructive/25">{t("fe.legend.conflict")}</Legend>
         <Legend className="bg-foreground/[0.15]">{t("fe.legend.off")}</Legend>
       </div>
+      <DayCardLayer from={from} days={days} dayWidth={DAY_W} employees={employees} leaves={leaves} events={events}>
       <div ref={scroller} className="overflow-x-auto rounded-lg border border-border bg-card [--map-name:200px] max-sm:[--map-name:104px]">
         <div className="min-w-max">
           <div className="flex">
@@ -200,7 +204,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
           </div>
           <div className="flex border-b border-border">
             <div className={nameCell} style={{ width: "var(--map-name)" }} />
-            <div className="flex shrink-0" style={{ width }}>
+            <div data-away="*" className="flex shrink-0" style={{ width }}>
               {dates.map((d) => (
                 <div key={d} title={offName(d)} className={cn("border-r border-border/60 py-1 text-center text-[10px] tabular-nums",
                   d === today ? "bg-foreground text-background font-bold" : offName(d) ? "bg-foreground/[0.12] font-bold text-destructive" : isDayOff(d) ? "text-muted-foreground/60" : "text-muted-foreground")} style={{ width: DAY_W }}>
@@ -219,19 +223,20 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
             const conflicts = conflictDays.get(sector);
             const open = !closed.has(sector);
             const sectorEvents = events.filter((ev) => (ev.kind === "block" || ev.kind === "meeting") && ev.sector === sector);
-            const away = open ? null : awaySummary([...primary, ...secondary].map((e) => e.id), leaves, events, from, to);
+            const ids = [...primary, ...secondary].map((e) => e.id);
+            const away = open ? null : awaySummary(ids, leaves, events, from, to);
             return (
               <div key={sector}>
-                <Row name={sn(sector)} header open={open} onToggle={() => toggle(sector)}
+                <Row name={sn(sector)} ids={ids} header open={open} onToggle={() => toggle(sector)}
                   sub={conflicts?.size ? t("fe.map.conflicts", { count: conflicts.size }) : undefined}
                   total={away?.people ? { days: t("fe.map.days", { count: away.days, n: String(away.days).replace(".", ",") }), people: t("fe.map.people", { count: away.people }) } : undefined}
                   conflicts={conflicts} bars={[...sectorEvents.map((ev) => eventBar(ev)), ...(away ? summaryBars(sector, away.segments) : [])]} />
                 {open && primary.map((e) => (
-                  <Row key={e.id} name={e.name} me={e.id === meId} bars={personBars(e)}
+                  <Row key={e.id} name={e.name} ids={[e.id]} me={e.id === meId} bars={personBars(e)}
                     sub={e.secondary_sector ? `+ ${sn(e.secondary_sector)}` : undefined} />
                 ))}
                 {open && secondary.map((e) => (
-                  <Row key={`s${e.id}`} name={e.name} faded me={e.id === meId} bars={personBars(e)}
+                  <Row key={`s${e.id}`} name={e.name} ids={[e.id]} faded me={e.id === meId} bars={personBars(e)}
                     sub={t("fe.map.secondaryOf", { sector: sn(e.primary_sector) })} />
                 ))}
               </div>
@@ -249,6 +254,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
           )}
         </div>
       </div>
+      </DayCardLayer>
       {holidays.length > 0 && (
         <p className="text-xs text-muted-foreground"><span className="font-semibold">{t("fe.holidays")}:</span> {holidays.map((x) => `${fmt(x)} ${offName(x)}`).join(" · ")}</p>
       )}

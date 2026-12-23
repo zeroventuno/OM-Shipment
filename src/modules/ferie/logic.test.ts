@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  absences, awaySummary, blockingEvent, conflictsFor, displayName, leaveHours, orderedSectors, parseHours, sectorConflictDays, sectorId, splitName, validateLeave, vanClashes, workingDays,
+  absences, awayOn, awaySummary, blockingEvent, conflictsFor, displayName, leaveHours, orderedSectors, parseHours, sectorConflictDays, sectorId, splitName, validateLeave, vanClashes, workingDays,
   type AgendaEvent, type Employee, type Leave,
 } from "./logic";
 
@@ -150,4 +150,16 @@ describe("awaySummary (setor fechado no mapa)", () => {
     expect([r.days, r.people, r.segments.length]).toEqual([1.5, 2, 2]);
     expect(run([])).toEqual({ segments: [], days: 0, people: 0 });
   });
+});
+
+it("awayOn: todos os fora do dia, com o pedido ou o evento de cada um", () => {
+  const leaves: Leave[] = [
+    { id: "1", employee_id: "b", start_date: "2027-02-01", end_date: "2027-02-05", part: "full", status: "pending" },
+    { id: "2", employee_id: "a", start_date: "2027-02-05", end_date: "2027-02-05", part: "am", status: "approved" },
+    { id: "3", employee_id: "c", start_date: "2027-02-05", end_date: "2027-02-05", part: "full", status: "rejected" },
+  ];
+  const travel: AgendaEvent = { id: "e", kind: "travel", title: "Fiera", start_date: "2027-02-05", end_date: "2027-02-06", sector: null, employee_ids: ["d"] };
+  const on = (d: string) => awayOn(d, team, leaves, [travel]).map((x) => [x.employee.id, x.leave?.id ?? x.event?.id]);
+  expect(on("2027-02-05")).toEqual([["a", "2"], ["b", "1"], ["d", "e"]]);
+  expect(on("2027-02-08")).toEqual([]);
 });
