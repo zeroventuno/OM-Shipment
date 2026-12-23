@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { itemsTotal, money } from '../../services/importDocs';
-import { hsDiffers, itemFromCatalog, matchCatalogInfo, missingGender } from '../../services/invoiceParser';
+import { hsDiffers, rowsFromCatalog, matchCatalogInfo, missingGender } from '../../services/invoiceParser';
 import { emptyItem, cleanItems, productIdSuggestions } from '../../services/docItems';
 import { destCode, filterReference, itemFromReference, refById } from '../../services/hsReference';
 import { filterCatalog } from '../../services/exportCatalog';
@@ -22,8 +22,9 @@ export function ItemsEditor({ items, setItems, catalog, refs = [], destIso = nul
     const addFromCatalog = (id) => {
         const c = catalog.find((x) => x.id === id);
         if (!c) return;
-        const row = { ...emptyItem(), ...itemFromCatalog(c) };
-        setItems((l) => (l.length === 1 && !l[0].description ? [row] : [...l, row]));
+        // caixa promocional: uma linha por tipo de peça
+        const rows = rowsFromCatalog(c, emptyItem());
+        setItems((l) => (l.length === 1 && !l[0].description ? rows : [...l, ...rows]));
     };
     const addFromReference = (no) => {
         const r = refById(refs, no);
@@ -35,8 +36,8 @@ export function ItemsEditor({ items, setItems, catalog, refs = [], destIso = nul
     // escolhido à mão, está confirmado
     const pickProduct = (i, id, sure = true) => {
         const c = catalog.find((x) => x.id === id);
-        setItems((l) => l.map((x, j) => (j !== i ? x
-            : c ? { ...x, ...itemFromCatalog(c, x.invoice_description), unconfirmed: !sure }
+        setItems((l) => l.flatMap((x, j) => (j !== i ? x
+            : c ? rowsFromCatalog(c, x, x.invoice_description).map((r) => ({ ...r, unconfirmed: !sure }))
                 : { ...x, catalog_id: '', hs_ref: null, from_ref: false, unconfirmed: false })));
     };
     // código digitado: se já estiver relacionado, preenche sozinho; pelo nome, só sugere
@@ -163,6 +164,12 @@ function ItemSearch({ catalog, refs, destIso, onCatalog, onReference }) {
                                 {[c.hs_code && `HS ${c.hs_code}`, c.cn_code && `CN ${c.cn_code}`].filter(Boolean).join(' · ')}
                                 {refById(refs, c.hs_ref) && ' · '}<CountryCodes ref={refById(refs, c.hs_ref)} destIso={destIso} />
                             </span>
+                            {c.components?.map((p) => (
+                                <span key={p.description_en} className="block text-xs text-muted-foreground">
+                                    {p.qty} × {p.description_en.split(',')[0]} · {[p.hs_code && `HS ${p.hs_code}`, p.cn_code && `CN ${p.cn_code}`].filter(Boolean).join(' · ')}
+                                    {refById(refs, p.hs_ref) && ' · '}<CountryCodes ref={refById(refs, p.hs_ref)} destIso={destIso} />
+                                </span>
+                            ))}
                         </button>
                     ))}
                     {fromRef.length > 0 && <p className={head}>{t('exp.ci.resRef')}</p>}

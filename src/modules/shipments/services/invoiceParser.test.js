@@ -189,3 +189,46 @@ describe('bloco CUSTOMER', () => {
     });
 });
 
+
+describe('caixas promocionais (OM BOX)', () => {
+    const bib = { id: 'bt', section: 'shop', item: 'Bib Team OM.CC (salopette)', description_en: 'Bib', hs_code: '6104.63', erp_codes: [] };
+    const two = { id: 'b2', section: 'shop', item: 'OM BOX 2 BIBS (2 salopette)', hs_code: '6104.63', erp_codes: [], components: [{ description_en: 'Knitted bib shorts', hs_code: '6104.63', cn_code: '6104 63 00', hs_ref: 45, qty: 2, share: 1 }] };
+    const team = {
+        id: 'b3', section: 'shop', item: 'OM BOX Divisa Team OM.CC (gilet, maglia)', hs_code: null, cn_code: null, erp_codes: ['BOXTEAM'],
+        components: [
+            { description_en: 'Vest', hs_code: '6102.30', cn_code: null, hs_ref: null, qty: 1, share: 120 },
+            { description_en: 'Jersey', hs_code: '6110.30', cn_code: '6110 30 99', hs_ref: 42, qty: 1, share: 130 },
+            { description_en: 'Bib', hs_code: '6104.63', cn_code: '6104 63 00', hs_ref: 45, qty: 1, share: 190 },
+        ],
+    };
+    const total = (rows) => rows.reduce((s, r) => s + Number(r.qty.replace(',', '.')) * Number(r.unit_value.replace(',', '.')), 0);
+
+    it('uma linha por peça, com o HS de cada uma e o total da fatura', async () => {
+        const { rowsFromCatalog } = await import('./invoiceParser');
+        const rows = rowsFromCatalog(team, { code: 'BOXTEAM', qty: '2', unit_value: '229,51' }, 'OM BOX Divisa Team - L');
+        expect(rows.map((r) => r.hs_code)).toEqual(['6102.30', '6110 30 99', '6104 63 00']);
+        expect(rows.map((r) => r.qty)).toEqual(['2', '2', '2']);
+        expect(rows[0]).toMatchObject({ catalog_id: 'b3', code: 'BOXTEAM', hs_ref: null, description: 'Vest — "OM BOX Divisa Team"' });
+        expect(total(rows)).toBeCloseTo(459.02, 5);
+    });
+    it('2 BIBS: uma linha com 2 peças; sem preço, o valor fica vazio', async () => {
+        const { rowsFromCatalog } = await import('./invoiceParser');
+        const [row, ...rest] = rowsFromCatalog(two, { qty: '1', unit_value: '81,97' });
+        expect(rest).toHaveLength(0);
+        expect(row).toMatchObject({ qty: '2', unit_value: '40,985', hs_ref: 45 });
+        expect(rowsFromCatalog(two, { qty: '1', unit_value: '' })[0].unit_value).toBe('');
+        expect(rowsFromCatalog(two, { qty: '3', unit_value: '100,00' })[0]).toMatchObject({ qty: '6', unit_value: '50,00' });
+    });
+    it('produto comum continua numa linha, sem mexer em quantidade e valor', async () => {
+        const { rowsFromCatalog } = await import('./invoiceParser');
+        expect(rowsFromCatalog(bib, { qty: '3', unit_value: '10,00' })).toMatchObject([{ qty: '3', unit_value: '10,00', hs_code: '6104.63' }]);
+    });
+    it('só sugere a caixa quando a fatura diz OM BOX', async () => {
+        const { matchCatalogInfo } = await import('./invoiceParser');
+        const catalog = [two, team, bib];
+        expect(matchCatalogInfo('OM BOX 2 BIBS - M', catalog, '')).toEqual({ row: two, sure: false });
+        expect(matchCatalogInfo('OM BOX DIVISA TEAM OM.CC', catalog, '')?.row.id).toBe('b3');
+        expect(matchCatalogInfo('OM BIB RACE BLACK', catalog, '')?.row.id).toBe('bt');
+        expect(matchCatalogInfo('DIVISA ESTIVA', catalog, '')).toBeNull();
+    });
+});

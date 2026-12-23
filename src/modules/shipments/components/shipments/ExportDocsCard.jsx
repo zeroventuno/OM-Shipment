@@ -14,7 +14,7 @@ import { itemsTotal, money } from '../../services/importDocs';
 import { originStatementFor, REX_NUMBER, REX_THRESHOLD } from '../../services/commercialInvoice';
 import { findCustomerByName, loadExportCatalog, saveCodeRelations } from '../../services/importDocsApi';
 import { listAddresses } from '@/modules/customers/api';
-import { codeBase, itemFromCatalog, matchCatalogInfo, orderTypeFromHs, parseInvoiceText } from '../../services/invoiceParser';
+import { codeBase, rowsFromCatalog, matchCatalogInfo, orderTypeFromHs, parseInvoiceText } from '../../services/invoiceParser';
 import { pdfLines } from '../../services/pdfText';
 import { destCode, destIso, itemFromReference, loadHsReference, matchReference, refById } from '../../services/hsReference';
 import { ddtNumberFromName, parseDdtText } from '../../services/ddtParser';
@@ -195,7 +195,7 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
             if (!r.items.length) return setReadInfo('fail');
             let matched = 0;
             let suggested = 0;
-            const rows = r.items.map((it) => {
+            const rows = r.items.flatMap((it) => {
                 const m = matchCatalogInfo(it.description, catalog, it.code);
                 const base = {
                     ...emptyItem(), code: it.code, qty: String(it.qty).replace('.', ','), unit_value: it.unit_value.toFixed(2).replace('.', ','),
@@ -210,7 +210,7 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
                 }
                 if (m.sure) matched += 1; else suggested += 1;
                 // pelo nome é palpite: fica marcado até alguém confirmar o produto
-                return { ...base, ...itemFromCatalog(m.row, it.description), unconfirmed: !m.sure };
+                return rowsFromCatalog(m.row, base, it.description).map((x) => ({ ...x, unconfirmed: !m.sure }));
             });
             setItems(rows);
             setFreight(r.freight ? String(r.freight).replace('.', ',') : '');

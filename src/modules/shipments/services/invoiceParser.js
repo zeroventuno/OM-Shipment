@@ -166,7 +166,11 @@ export function matchCatalogInfo(description, catalog, code) {
         return !invSleeve || !s || s === invSleeve;
     };
     let best = null;
-    for (const row of catalog.filter((r) => r.section === 'shop' && compatible(r.item))) {
+    // caixa promocional só entra se a fatura disser "OM BOX", e aí só ela serve
+    const box = /\bOM[ -]?BOX\b/i.test(description || '');
+    const hasBoxes = catalog.some((r) => r.components?.length);
+    const sameKind = (r) => !hasBoxes || Boolean(r.components?.length) === box;
+    for (const row of catalog.filter((r) => r.section === 'shop' && sameKind(r) && compatible(r.item))) {
         const w = words(row.item);
         const hits = w.filter((x) => inv.has(x)).length;
         // empate: o que tem menos palavras sobrando é o mais exato
@@ -219,6 +223,37 @@ export function itemFromCatalog(row, invoiceDescription = '') {
         hs_code: row.cn_code || firstHs(row.hs_code),
         origin: 'Italy',
     };
+}
+
+const cents = (v) => Math.round(Number(String(v ?? '').trim().replace(',', '.')) * 100);
+
+/**
+ * Linhas da fatura para um produto do catálogo, a partir da linha atual (base).
+ * Produto comum: uma linha. Caixa promocional (components): uma linha por tipo
+ * de peça, com o HS de cada uma; a quantidade multiplica e o preço da caixa é
+ * dividido pelo peso (share) de cada peça, com o total igual ao da fatura.
+ */
+export function rowsFromCatalog(row, base = {}, invoiceDescription = '') {
+    const parts = row.components || [];
+    if (!parts.length) return [{ ...base, ...itemFromCatalog(row, invoiceDescription) }];
+    const boxQty = Number(String(base.qty ?? '').trim().replace(',', '.')) || 1;
+    const price = String(base.unit_value ?? '').trim() === '' ? NaN : cents(base.unit_value);
+    const weights = parts.map((p) => (Number(p.share) || 1) * (Number(p.qty) || 1));
+    const sum = weights.reduce((a, b) => a + b, 0);
+    let left = price;
+    return parts.map((p, i) => {
+        const qty = Number(p.qty) || 1;
+        // a última peça fica com o que sobrou do arredondamento
+        const part = i === parts.length - 1 ? left : Math.round((price * weights[i]) / sum);
+        left -= part;
+        const unit = part / 100 / qty;
+        return {
+            ...base,
+            ...itemFromCatalog({ ...row, ...p }, invoiceDescription),
+            qty: String(boxQty * qty).replace('.', ','),
+            unit_value: Number.isFinite(unit) ? unit.toFixed(Number.isInteger(part / qty) ? 2 : 3).replace('.', ',') : '',
+        };
+    });
 }
 
 /**
