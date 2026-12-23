@@ -191,44 +191,51 @@ describe('bloco CUSTOMER', () => {
 
 
 describe('caixas promocionais (OM BOX)', () => {
+    const jersey = { description_en: 'Jersey', hs_code: '6110.30', cn_code: '6110 30 99', hs_ref: 42 };
+    const bibs = { description_en: 'Bib', hs_code: '6104.63', cn_code: '6104 63 00', hs_ref: 45 };
+    const vest = { description_en: 'Vest', hs_code: '6102.30', cn_code: null, hs_ref: null };
     const bib = { id: 'bt', section: 'shop', item: 'Bib Team OM.CC (salopette)', description_en: 'Bib', hs_code: '6104.63', erp_codes: [] };
-    const two = { id: 'b2', section: 'shop', item: 'OM BOX 2 BIBS (2 salopette)', hs_code: '6104.63', erp_codes: [], components: [{ description_en: 'Knitted bib shorts', hs_code: '6104.63', cn_code: '6104 63 00', hs_ref: 45, qty: 2, share: 1 }] };
-    const team = {
-        id: 'b3', section: 'shop', item: 'OM BOX Divisa Team OM.CC (gilet, maglia)', hs_code: null, cn_code: null, erp_codes: ['BOXTEAM'],
-        components: [
-            { description_en: 'Vest', hs_code: '6102.30', cn_code: null, hs_ref: null, qty: 1, share: 120 },
-            { description_en: 'Jersey', hs_code: '6110.30', cn_code: '6110 30 99', hs_ref: 42, qty: 1, share: 130 },
-            { description_en: 'Bib', hs_code: '6104.63', cn_code: '6104 63 00', hs_ref: 45, qty: 1, share: 190 },
-        ],
-    };
-    const total = (rows) => rows.reduce((s, r) => s + Number(r.qty.replace(',', '.')) * Number(r.unit_value.replace(',', '.')), 0);
+    const two = { id: 'b2', section: 'shop', item: 'OM BOX 2 BIBS (2 bib / pantaloni, confezione promozionale)', hs_code: '6104.63', erp_codes: ['058640001'], components: [bibs, bibs] };
+    const iride = { id: 'b1', section: 'shop', item: 'OM BOX IRIDE Jersey + Bib (confezione promozionale, maglia e salopette)', hs_code: null, erp_codes: ['058640002'], components: [jersey, bibs] };
+    const team = { id: 'b3', section: 'shop', item: 'OM BOX Divisa Team OM.CC (confezione promozionale, gilet, maglia e salopette)', hs_code: null, erp_codes: ['058640003'], components: [vest, jersey, bibs] };
+    const catalog = [bib, two, iride, team];
+    const n = (s) => Number(s.replace(',', '.'));
+    const total = (rows) => rows.reduce((s, r) => s + n(r.qty) * n(r.unit_value), 0);
 
-    it('uma linha por peça, com o HS de cada uma e o total da fatura', async () => {
-        const { rowsFromCatalog } = await import('./invoiceParser');
-        const rows = rowsFromCatalog(team, { code: 'BOXTEAM', qty: '2', unit_value: '229,51' }, 'OM BOX Divisa Team - L');
-        expect(rows.map((r) => r.hs_code)).toEqual(['6102.30', '6110 30 99', '6104 63 00']);
-        expect(rows.map((r) => r.qty)).toEqual(['2', '2', '2']);
-        expect(rows[0]).toMatchObject({ catalog_id: 'b3', code: 'BOXTEAM', hs_ref: null, description: 'Vest — "OM BOX Divisa Team"' });
-        expect(total(rows)).toBeCloseTo(459.02, 5);
+    it('fatura com caixas: uma linha por peça, valor igual e total da fatura', async () => {
+        const { matchCatalogInfo, rowsFromCatalog } = await import('./invoiceParser');
+        const inv = parseInvoiceText([
+            'BOXA-M OM BOX 2 BIBS - M PZ 1,00 81,97 81,97 N08,1',
+            '058640002003 COMPLETO IRIDE PZ 1,00 77,87 77,87 N08,1',
+            'BOXC-L OM BOX DIVISA TEAM OM.CC - L PZ 2,00 229,51 459,02 N08,1',
+            'BI04KL OM BIB RACE BLACK - L PZ 1,00 90,00 90,00 N08,1',
+        ]);
+        expect(inv.items).toHaveLength(4);
+        const rows = inv.items.flatMap((it) => {
+            const m = matchCatalogInfo(it.description, catalog, it.code);
+            return rowsFromCatalog(m.row, { code: it.code, qty: String(it.qty), unit_value: it.unit_value.toFixed(2).replace('.', ',') }, it.description);
+        });
+        expect(rows.map((r) => [r.catalog_id, r.qty, r.unit_value, r.hs_code])).toEqual([
+            ['b2', '1', '40,98', '6104 63 00'], ['b2', '1', '40,99', '6104 63 00'],
+            ['b1', '1', '38,93', '6110 30 99'], ['b1', '1', '38,94', '6104 63 00'],
+            ['b3', '2', '76,50', '6102.30'], ['b3', '2', '76,50', '6110 30 99'], ['b3', '2', '76,51', '6104 63 00'],
+            ['bt', '1', '90,00', '6104.63'],
+        ]);
+        expect(total(rows)).toBeCloseTo(81.97 + 77.87 + 459.02 + 90, 5);
+        expect(rows[0].description).toBe('Bib — "OM BOX 2 BIBS"');
     });
-    it('2 BIBS: uma linha com 2 peças; sem preço, o valor fica vazio', async () => {
+    it('sem preço, o valor fica vazio; produto comum não muda', async () => {
         const { rowsFromCatalog } = await import('./invoiceParser');
-        const [row, ...rest] = rowsFromCatalog(two, { qty: '1', unit_value: '81,97' });
-        expect(rest).toHaveLength(0);
-        expect(row).toMatchObject({ qty: '2', unit_value: '40,985', hs_ref: 45 });
-        expect(rowsFromCatalog(two, { qty: '1', unit_value: '' })[0].unit_value).toBe('');
-        expect(rowsFromCatalog(two, { qty: '3', unit_value: '100,00' })[0]).toMatchObject({ qty: '6', unit_value: '50,00' });
+        expect(rowsFromCatalog(team, { qty: '1', unit_value: '' }).map((r) => r.unit_value)).toEqual(['', '', '']);
+        expect(rowsFromCatalog(bib, { qty: '3', unit_value: '10,00' })).toMatchObject([{ qty: '3', unit_value: '10,00' }]);
     });
-    it('produto comum continua numa linha, sem mexer em quantidade e valor', async () => {
-        const { rowsFromCatalog } = await import('./invoiceParser');
-        expect(rowsFromCatalog(bib, { qty: '3', unit_value: '10,00' })).toMatchObject([{ qty: '3', unit_value: '10,00', hs_code: '6104.63' }]);
-    });
-    it('só sugere a caixa quando a fatura diz OM BOX', async () => {
+    it('reconhece a caixa pelo nome, sem confundir com outros artigos', async () => {
         const { matchCatalogInfo } = await import('./invoiceParser');
-        const catalog = [two, team, bib];
-        expect(matchCatalogInfo('OM BOX 2 BIBS - M', catalog, '')).toEqual({ row: two, sure: false });
-        expect(matchCatalogInfo('OM BOX DIVISA TEAM OM.CC', catalog, '')?.row.id).toBe('b3');
-        expect(matchCatalogInfo('OM BIB RACE BLACK', catalog, '')?.row.id).toBe('bt');
-        expect(matchCatalogInfo('DIVISA ESTIVA', catalog, '')).toBeNull();
+        const id = (d) => matchCatalogInfo(d, catalog, '')?.row.id;
+        expect(id('BOX 2 BIB NERO')).toBe('b2');
+        expect(id('OM BOX 2 PANTALONI - S')).toBe('b2');
+        expect(id('OM BOX IRIDE JERSEY + BIB')).toBe('b1');
+        expect(id('OM BIB RACE BLACK')).toBe('bt');
+        expect(id('SHIMANO PAD RESIN 25 PAIR BOX')).toBeUndefined();
     });
 });

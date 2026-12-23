@@ -22,7 +22,7 @@ export function ItemsEditor({ items, setItems, catalog, refs = [], destIso = nul
     const addFromCatalog = (id) => {
         const c = catalog.find((x) => x.id === id);
         if (!c) return;
-        // caixa promocional: uma linha por tipo de peça
+        // caixa promocional: uma linha por peça
         const rows = rowsFromCatalog(c, emptyItem());
         setItems((l) => (l.length === 1 && !l[0].description ? rows : [...l, ...rows]));
     };
@@ -164,9 +164,9 @@ function ItemSearch({ catalog, refs, destIso, onCatalog, onReference }) {
                                 {[c.hs_code && `HS ${c.hs_code}`, c.cn_code && `CN ${c.cn_code}`].filter(Boolean).join(' · ')}
                                 {refById(refs, c.hs_ref) && ' · '}<CountryCodes ref={refById(refs, c.hs_ref)} destIso={destIso} />
                             </span>
-                            {c.components?.map((p) => (
-                                <span key={p.description_en} className="block text-xs text-muted-foreground">
-                                    {p.qty} × {p.description_en.split(',')[0]} · {[p.hs_code && `HS ${p.hs_code}`, p.cn_code && `CN ${p.cn_code}`].filter(Boolean).join(' · ')}
+                            {c.components?.map((p, k) => (
+                                <span key={k} className="block text-xs text-muted-foreground">
+                                    1 × {p.description_en.split(',')[0]} · {[p.hs_code && `HS ${p.hs_code}`, p.cn_code && `CN ${p.cn_code}`].filter(Boolean).join(' · ')}
                                     {refById(refs, p.hs_ref) && ' · '}<CountryCodes ref={refById(refs, p.hs_ref)} destIso={destIso} />
                                 </span>
                             ))}
