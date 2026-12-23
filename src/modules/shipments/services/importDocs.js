@@ -334,6 +334,14 @@ export function buyerParties(ctx, page, y, buyer, consignee, role = 'forwarder')
         { label: labels.note, lines: [final, `Goods consigned to ${consignee?.name || 'the consignee'}`, 'for onward delivery to the buyer.'] });
 }
 
+/** Broker que só cuida da alfândega: a mercadoria vai direto ao consignee. */
+export function brokerParties(ctx, page, y, broker) {
+    if (!broker?.name) return y;
+    return parties(ctx, page, y,
+        { label: 'CUSTOMS BROKER / NOTIFY PARTY', lines: [broker.name, ...shipperLines(broker)] },
+        { label: 'CUSTOMS CLEARANCE', lines: ['Handled by the broker', 'Please notify the broker on arrival.', 'Goods delivered to the consignee.'] });
+}
+
 export function infoStrip(ctx, page, y, cells, widths) {
     const { fonts, color } = ctx;
     const h = 34;

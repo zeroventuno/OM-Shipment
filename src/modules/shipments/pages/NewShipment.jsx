@@ -12,7 +12,7 @@ import { CustomerSearch } from '../components/shipments/CustomerSearch';
 import { BoxesEditor } from '../components/shipments/BoxesEditor';
 import { isExtraEu } from '../services/exportDocs';
 import { storageService } from '../services/storage';
-import { findCustomerByTokens, loadBoxPresets } from '../services/importDocsApi';
+import { brokerCountry, findCustomerByTokens, loadBoxPresets } from '../services/importDocsApi';
 import { useQuery } from '@tanstack/react-query';
 import { BOX_PRESETS_KEY } from '@/modules/boxes/api';
 import { DEFAULTS, carriersFor, optionLabel, startQuotes, useListOptions, withCurrent } from '@/modules/lists/api';
@@ -312,9 +312,11 @@ export default function NewShipment() {
     // envio (ordem, tipo, cliente, país e frete pago pelo cliente).
     const fillFromInvoice = async (inv) => {
         let name = inv.customer || '';
+        let viaBroker = null; // entrega no broker do cliente: o país é o dele
         if (name) {
             const c = await findCustomerByTokens(name).catch(() => null);
             if (c) name = c.name;
+            if (c) viaBroker = await brokerCountry(c.id).catch(() => null);
         }
         const iso = inv.country === 'GB' ? 'UK' : inv.country;
         const countryValue = iso ? COUNTRIES.find((c) => c.code === iso)?.value || '' : '';
@@ -323,7 +325,7 @@ export default function NewShipment() {
             orderId: f.orderId || inv.orderRef || '',
             orderType: f.orderType || inv.orderType || '',
             customerName: f.customerName || name,
-            destinationCountry: f.destinationCountry || countryValue,
+            destinationCountry: f.destinationCountry || viaBroker || countryValue,
             customerPayment: (f.customerPayment === '' || f.customerPayment == null) && inv.freight ? String(inv.freight) : f.customerPayment,
         }));
     };
@@ -684,7 +686,11 @@ export default function NewShipment() {
                                     value={formData.customerName}
                                     onChange={(name) => setFormData((f) => ({ ...f, customerName: name }))}
                                     // país do cadastro, se ainda não foi escolhido
-                                    onSelect={(c) => setFormData((f) => ({ ...f, destinationCountry: f.destinationCountry || c.country || '' }))}
+                                    // (ou do broker, se a entrega for nele)
+                                    onSelect={async (c) => {
+                                        const viaBroker = await brokerCountry(c.id).catch(() => null);
+                                        setFormData((f) => ({ ...f, destinationCountry: f.destinationCountry || (!f.isPickup && viaBroker) || c.country || '' }));
+                                    }}
                                     footer={(
                                         <button type="button" onClick={() => setQuick('customer')} className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
                                             <Plus className="h-3.5 w-3.5" />{t('qk.newCustomer')}
@@ -962,6 +968,7 @@ export default function NewShipment() {
                             parcels={formData.parcels}
                             reference={formData.orderId}
                             onInvoiceRead={fillFromInvoice}
+                            onDestination={(c) => setFormData((f) => ({ ...f, destinationCountry: c }))}
                         />
                     )}
                 </div>

@@ -16,10 +16,11 @@ import { formatAddress, formatMoney, type AddressInput, type CustomerAddress } f
 import { BackLink, DetailCard } from "../common/Detail";
 import { CustomerFields, AddressFields, Field, useCountries } from "./fields";
 import {
-  getCustomer, getActivity, updateCustomer, createCustomer, deleteCustomer, listAddresses, saveAddress, deleteAddress,
+  getAddressRoles, getCustomer, getActivity, updateCustomer, createCustomer, deleteCustomer, listAddresses, saveAddress, deleteAddress, saveAddressRoles,
   CUSTOMERS_KEY, customerKey, type CustomerEdit, type CustomerRow,
 } from "./api";
 import { sourceLabel } from "./CustomersPage";
+import { BrokerCard, rolesKey } from "./BrokerCard";
 import { QuoteEmailDialog } from "./QuoteEmailDialog";
 import { shareCustomerCard } from "./CustomerCard";
 import { SendCardDialog } from "./SendCardDialog";
@@ -49,6 +50,8 @@ export default function CustomerDetailPage() {
   const activity = useQuery({ queryKey: [...customerKey(id), "activity"], queryFn: () => getActivity(id), enabled: !isNew });
   const addresses = useQuery({ queryKey: [...customerKey(id), "addresses"], queryFn: () => listAddresses(id), enabled: !isNew });
 
+  const roles = useQuery({ queryKey: rolesKey(id), queryFn: () => getAddressRoles(id), enabled: !isNew });
+
   const [editing, setEditing] = useState(isNew);
   const [form, setForm] = useState<CustomerEdit>(emptyCustomer);
   const [error, setError] = useState("");
@@ -67,6 +70,8 @@ export default function CustomerDetailPage() {
     mutationFn: async () => {
       if (isNew) return createCustomer(form);
       await updateCustomer(id, form);
+      // mudou o endereço principal à mão: é ele que vale para a fatura
+      if (customer.data && !sameAddress(form, customer.data)) await saveAddressRoles(id, { billing_address_id: null });
       return id;
     },
     onSuccess: (newId) => {
@@ -94,10 +99,14 @@ export default function CustomerDetailPage() {
   });
   // endereço de envio → endereço de faturamento (o do cadastro)
   const useAsBilling = useMutation({
-    mutationFn: (a: CustomerAddress) => updateCustomer(id, {
-      address_line1: a.address_line1, address_line2: a.address_line2 ?? "", address_line3: a.address_line3 ?? "",
-      postal_code: a.postal_code ?? "", city: a.city, region: a.region ?? "", country: a.country,
-    }),
+    mutationFn: async (a: CustomerAddress) => {
+      await updateCustomer(id, {
+        address_line1: a.address_line1, address_line2: a.address_line2 ?? "", address_line3: a.address_line3 ?? "",
+        postal_code: a.postal_code ?? "", city: a.city, region: a.region ?? "", country: a.country,
+      });
+      // além da cópia, fica marcado: os documentos seguem a marca
+      await saveAddressRoles(id, { billing_address_id: a.id });
+    },
     onSuccess: () => { refresh(); toast({ title: t("qk.billingSet") }); },
     onError: (e: Error) => toast({ title: t("Error"), description: e.message, variant: "destructive" }),
   });
@@ -121,6 +130,9 @@ export default function CustomerDetailPage() {
   if (!isNew && customer.isLoading) return <p className="py-16 text-center"><Loader2 className="inline h-6 w-6 animate-spin" /></p>;
   if (!isNew && customer.error) return <p className="py-16 text-center text-destructive">{(customer.error as Error).message}</p>;
   const c = customer.data;
+  // endereço da fatura: o marcado; sem marca, o igual ao principal
+  const marked = roles.data?.billing_address_id;
+  const isBilling = (a: CustomerAddress) => !!c && (marked ? a.id === marked : sameAddress(a, c));
   const act = activity.data;
   const used = c ? c.shipments + c.tickets + c.warranties + c.requests : 0;
   const dateOf = (d: string | null | undefined) => (d ? format(new Date(d), "dd/MM/yyyy", { locale }) : "—");
@@ -228,6 +240,7 @@ export default function CustomerDetailPage() {
 
         {/* endereços de entrega */}
         {!isNew && (
+          <div className="flex flex-col gap-6">
           <DetailCard
             title={`${t("Delivery addresses")} · ${addresses.data?.length ?? 0}`}
             action={<Button size="sm" variant="outline" onClick={() => setAddressDraft({ ...emptyAddress })}><Plus /> {t("Add")}</Button>}
@@ -239,9 +252,9 @@ export default function CustomerDetailPage() {
               return (
                 <div key={a.id} className={cn("flex items-start gap-2 p-3 rounded-md border text-sm", a.is_default ? "border-foreground" : "border-border")}>
                   <div className="flex-1 min-w-0">
-                    {(a.label || a.is_default || (c && sameAddress(a, c))) && (
+                    {(a.label || a.is_default || a.id === roles.data?.broker_address_id || isBilling(a)) && (
                       <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-                        {[a.label, a.is_default ? t("Default") : null, c && sameAddress(a, c) ? t("qk.billingBadge") : null].filter(Boolean).join(" · ")}
+                        {[a.label, a.is_default ? t("Default") : null, a.id === roles.data?.broker_address_id ? t("bk.badge") : null, isBilling(a) ? t("qk.billingBadge") : null].filter(Boolean).join(" · ")}
                       </p>
                     )}
                     <p className="break-words">{text}</p>
@@ -249,7 +262,7 @@ export default function CustomerDetailPage() {
                   </div>
                   <div className="flex shrink-0">
                     <IconBtn label={t("Copy address")} onClick={() => copy(text)}><Copy /></IconBtn>
-                    {c && (sameAddress(a, c)
+                    {c && (isBilling(a)
                       ? <IconBtn active label={t("qk.billingBadge")}><Receipt /></IconBtn>
                       : <IconBtn toggle label={t("qk.useAsBilling")} onClick={() => window.confirm(`${t("qk.useAsBilling")}?`) && useAsBilling.mutate(a)}><Receipt /></IconBtn>)}
                     {a.is_default
@@ -262,6 +275,8 @@ export default function CustomerDetailPage() {
               );
             })}
           </DetailCard>
+          {c && addresses.data && <BrokerCard customer={c} addresses={addresses.data} />}
+          </div>
         )}
       </div>
 

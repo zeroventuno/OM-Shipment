@@ -107,6 +107,23 @@ export async function deleteCustomer(id: string) {
   if (error) throw new Error(error.message);
 }
 
+// --- papéis dos endereços: broker intermediário e fatura
+
+export interface BrokerSetting { broker_address_id: string | null; broker_delivery: boolean }
+/** billing_address_id: endereço marcado para a fatura; vazio = o principal. */
+export interface AddressRoles extends BrokerSetting { billing_address_id: string | null }
+
+export async function getAddressRoles(id: string): Promise<AddressRoles> {
+  const { data, error } = await requireSupabase().from("customers").select("broker_address_id, broker_delivery, billing_address_id").eq("id", id).single();
+  if (error) throw new Error(error.message);
+  return data as AddressRoles;
+}
+
+export async function saveAddressRoles(id: string, roles: Partial<AddressRoles>) {
+  const { error } = await requireSupabase().from("customers").update(roles).eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
 // --- endereços de entrega
 
 export async function listAddresses(customerId: string): Promise<CustomerAddress[]> {

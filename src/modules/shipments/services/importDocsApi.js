@@ -3,7 +3,8 @@ import { buildImportPdf, importCode } from './importDocs';
 import { downloadBytes } from './exportDocs';
 import { addressOptions, namesMatch } from './customerShipper';
 import { isGenericCode } from './invoiceParser';
-import { listAddresses, saveAddress } from '@/modules/customers/api';
+import { customerBroker } from './broker';
+import { getAddressRoles, listAddresses, saveAddress } from '@/modules/customers/api';
 
 /** Proforma de importação: leitura, emissão (número dado pelo banco) e PDF. */
 
@@ -30,7 +31,7 @@ export async function setImportDocCancelled(id, cancelled) {
     if (error) throw error;
 }
 
-const CUSTOMER_COLS = 'id, name, address_line1, address_line2, address_line3, postal_code, city, region, country, tax_id, phone, email, contact_name';
+const CUSTOMER_COLS = 'id, name, address_line1, address_line2, address_line3, postal_code, city, region, country, tax_id, phone, email, contact_name, broker_address_id, broker_delivery, billing_address_id';
 
 /** Ficha do cliente pelo nome do envio, para preencher o remetente. */
 export async function findCustomerByName(name) {
@@ -63,6 +64,14 @@ export async function findCustomerForShipment(name) {
     if (error) throw error;
     const found = (data || []).filter((c) => namesMatch(c.name, name));
     return found.length === 1 ? loadCustomer(found[0].id) : null;
+}
+
+/** País para onde a mercadoria vai quando a entrega é no broker do cliente; senão null. */
+export async function brokerCountry(customerId) {
+    if (!customerId) return null;
+    const setting = await getAddressRoles(customerId);
+    if (!setting.broker_address_id || !setting.broker_delivery) return null;
+    return customerBroker(setting, await listAddresses(customerId))?.party.country || null;
 }
 
 export const loadAddressOptions = async (customer) => addressOptions(customer, await listAddresses(customer.id));

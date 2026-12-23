@@ -1,7 +1,7 @@
 import { COMPANY, EU_CODES, itDate, wrap } from './exportDocs';
 import { countryCode, countryLabel } from '../data/countries';
 import {
-    A4, M, W, INK, MUTED, FILL, text, header, pageFlow, parties, buyerParties, partyLabels, infoStrip, table, signatureBlock,
+    A4, M, W, INK, MUTED, FILL, text, header, pageFlow, parties, buyerParties, partyLabels, brokerParties, infoStrip, table, signatureBlock,
     pdfSafe, shipperLines, itemTotal, itemsTotal, parcelsWeight, money, kg,
 } from './importDocs';
 
@@ -62,6 +62,7 @@ export function originStatementText(rex = REX_NUMBER) {
  *   consignee: { name, address, postal_code, city, country, tax_id, contact, phone, email }
  *   buyer: mesmo formato, só quando a mercadoria vai a um despachante (consignee)
  *          que entrega ao comprador em outro país. null = o consignee é o comprador.
+ *   broker: mesmo formato, só quando ele cuida da alfândega e não recebe a mercadoria
  *   buyerRole: 'forwarder' (padrão) ou 'billing' (o mesmo cliente, fatura num
  *          endereço e entrega em outro: Sold to / Ship to sem falar em despachante).
  *   items: [{ qty, description, hs_code, origin, unit_value }]
@@ -84,6 +85,7 @@ export function renderCommercialInvoice(ctx, inv) {
         { label: 'SHIPPER / EXPORTER', lines: exporter },
         { label: partyLabels(inv.buyer, inv.buyerRole).consignee, lines: [inv.consignee.name, ...shipperLines(inv.consignee)] });
     y = buyerParties(ctx, page, y, inv.buyer, inv.consignee, inv.buyerRole);
+    y = brokerParties(ctx, page, y, inv.broker);
 
     const items = inv.items || [];
     const parcels = inv.parcels || [];
