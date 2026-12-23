@@ -791,7 +791,7 @@ function VansTab({ vans }: { vans: Van[] }) {
           <DialogContent className="max-w-md">
             <DialogHeader><DialogTitle className="text-2xl font-bold tracking-tight">{editing.id ? editing.name : t("fe.newVan")}</DialogTitle></DialogHeader>
             <div className="grid gap-3">
-              <Field label={t("fe.name")}><Input value={editing.name ?? ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="Ducato bianco" /></Field>
+              <Field label={t("fe.name")}><Input value={editing.name ?? ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="Ammiraglia Luca" /></Field>
               <Field label={t("fe.plate")}><Input value={editing.plate ?? ""} onChange={(e) => setEditing({ ...editing, plate: e.target.value })} /></Field>
               {editing.id && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editing.active ?? true} onChange={(e) => setEditing({ ...editing, active: e.target.checked })} />{t("fe.vanActive")}</label>}
             </div>

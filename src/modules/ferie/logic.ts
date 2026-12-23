@@ -325,6 +325,55 @@ export function sectorConflictDays(
   return result;
 }
 
+export interface AwaySegment {
+  start: string;
+  end: string;
+  /** quem está fora em todos os dias do trecho */
+  employee_ids: string[];
+  /** pedidos e eventos que formam o trecho */
+  refs: string[];
+  /** alguma férias ainda sem decisão; só viagens e reuniões externas; ou férias aprovadas */
+  tone: "pending" | "away" | "approved";
+}
+
+/**
+ * Resumo de um setor fechado no mapa: trechos seguidos com as mesmas pessoas
+ * fora, e a soma dos dias úteis de cada uma dentro da janela (meio dia vale
+ * 0,5; permesso por horas aparece no mapa mas não soma dia).
+ */
+export function awaySummary(
+  memberIds: string[], leaves: Leave[], events: AgendaEvent[], from: string, to: string,
+): { segments: AwaySegment[]; days: number; people: number } {
+  const members = new Set(memberIds);
+  const byLeave = new Map(leaves.map((l) => [l.id, l]));
+  const mine = absences(leaves, events).filter((a) => members.has(a.employee_id) && overlaps(a.start_date, a.end_date, from, to));
+  const segments: (AwaySegment & { key: string })[] = [];
+  let days = 0;
+  if (mine.length) for (const d of dayRange(from, to)) {
+    const on = mine.filter((a) => a.start_date <= d && d <= a.end_date);
+    if (!on.length) continue;
+    const worth = new Map<string, number>();
+    for (const a of on) {
+      const l = a.source === "leave" ? byLeave.get(a.ref) : undefined;
+      const value = !l || l.part === "full" ? 1 : leaveHours(l) ? 0 : 0.5;
+      worth.set(a.employee_id, Math.min(1, (worth.get(a.employee_id) ?? 0) + value));
+    }
+    if (!isDayOff(d, events)) for (const v of worth.values()) days += v;
+    const refs = [...new Set(on.map((a) => a.ref))].sort();
+    const last = segments.at(-1);
+    if (last && last.key === refs.join() && addDays(last.end, 1) === d) { last.end = d; continue; }
+    const statuses = on.flatMap((a) => (a.source === "leave" ? [byLeave.get(a.ref)!.status] : []));
+    segments.push({
+      key: refs.join(), start: d, end: d, employee_ids: [...worth.keys()], refs,
+      tone: statuses.some((s) => s !== "approved") ? "pending" : statuses.length ? "approved" : "away",
+    });
+  }
+  return {
+    segments: segments.map(({ key: _key, ...s }) => s), days,
+    people: new Set(mine.map((a) => a.employee_id)).size,
+  };
+}
+
 /** Bloqueio que pega o período para essa pessoa (empresa toda ou um setor dela). */
 export function blockingEvent(person: Employee, start: string, end: string, events: AgendaEvent[]): AgendaEvent | undefined {
   const mine = sectorsOf(person);

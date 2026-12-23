@@ -9,7 +9,7 @@ const it = {
   "acc.level.view": "Solo visione",
   "acc.level.approve": "Approva",
   "acc.levelHint.none": "non vede il menu Ferie",
-  "acc.levelHint.view": "vede mappa, richieste, agenda, persone e furgoni, ma non approva né modifica",
+  "acc.levelHint.view": "vede mappa, richieste, agenda, persone e veicoli, ma non approva né modifica",
   "acc.levelHint.approve": "accesso completo a Ferie: approva, rifiuta, inserisce e modifica",
   "acc.admin": "Amministratore",
   "acc.lastSignIn": "ultimo accesso {{date}}",

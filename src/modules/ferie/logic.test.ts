@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  absences, blockingEvent, conflictsFor, displayName, leaveHours, orderedSectors, parseHours, sectorConflictDays, sectorId, splitName, validateLeave, vanClashes, workingDays,
+  absences, awaySummary, blockingEvent, conflictsFor, displayName, leaveHours, orderedSectors, parseHours, sectorConflictDays, sectorId, splitName, validateLeave, vanClashes, workingDays,
   type AgendaEvent, type Employee, type Leave,
 } from "./logic";
 
@@ -120,5 +120,34 @@ describe("ore di permesso", () => {
   it("recusa horas inválidas no pedido", () => {
     expect(validateLeave({ start_date: "2026-12-01", end_date: "2026-12-01", part: "am", hours: "10" }, "2026-11-25")).toBe("fe.err.hours");
     expect(validateLeave({ start_date: "2026-12-01", end_date: "2026-12-01", part: "am", hours: "2" }, "2026-11-25")).toBeNull();
+  });
+});
+
+describe("awaySummary (setor fechado no mapa)", () => {
+  const lv = (id: string, employee_id: string, start_date: string, end_date: string, x: Partial<Leave> = {}): Leave =>
+    ({ id, employee_id, start_date, end_date, part: "full", status: "approved", ...x });
+  const run = (leaves: Leave[], events: AgendaEvent[] = []) => awaySummary(["a", "b"], leaves, events, "2027-02-01", "2027-02-28");
+
+  it("junta os dias de cada um e soma os dias úteis de todos", () => {
+    // 1 a 5 (seg a sex) e 4 a 9 (qui a ter): 5 + 4 dias úteis
+    const r = run([lv("1", "a", "2027-02-01", "2027-02-05"), lv("2", "b", "2027-02-04", "2027-02-09")]);
+    expect(r.segments.map((s) => [s.start, s.end, s.employee_ids.length])).toEqual([
+      ["2027-02-01", "2027-02-03", 1], ["2027-02-04", "2027-02-05", 2], ["2027-02-06", "2027-02-09", 1],
+    ]);
+    expect([r.days, r.people]).toEqual([9, 2]);
+  });
+  it("pedido em espera manda na cor; viagem sozinha é 'away'", () => {
+    const travel: AgendaEvent = { id: "e", kind: "travel", title: "Fiera", start_date: "2027-02-10", end_date: "2027-02-10", sector: null, employee_ids: ["b"] };
+    const r = run([lv("1", "a", "2027-02-01", "2027-02-02", { status: "pending" }), lv("2", "b", "2027-02-02", "2027-02-02")], [travel]);
+    expect(r.segments.map((s) => s.tone)).toEqual(["pending", "pending", "away"]);
+    expect(r.days).toBe(4);
+  });
+  it("meio dia vale 0,5; negadas, outros setores e fora da janela não contam", () => {
+    const r = run([
+      lv("1", "a", "2027-02-01", "2027-02-01", { part: "am" }), lv("2", "a", "2027-02-03", "2027-02-03", { part: "pm", hours: 2 }),
+      lv("3", "b", "2027-02-08", "2027-02-09", { status: "rejected" }), lv("4", "z", "2027-02-08", "2027-02-09"), lv("5", "b", "2027-01-28", "2027-02-01"),
+    ]);
+    expect([r.days, r.people, r.segments.length]).toEqual([1.5, 2, 2]);
+    expect(run([])).toEqual({ segments: [], days: 0, people: 0 });
   });
 });

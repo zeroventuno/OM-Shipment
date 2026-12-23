@@ -22,7 +22,7 @@ export function fold(line) {
   return [...out, cur].join("\r\n");
 }
 
-const KIND = { block: "Data bloccata", meeting: "Riunione", travel: "Trasferta", external: "Riunione esterna", van: "Furgone", closure: "Azienda chiusa" };
+const KIND = { block: "Data bloccata", meeting: "Riunione", travel: "Trasferta", external: "Riunione esterna", van: "Veicolo", closure: "Azienda chiusa" };
 const STATUS = { pending: " (in attesa)", proposed: " (altra data proposta)" };
 
 function leaveTitle(l) {

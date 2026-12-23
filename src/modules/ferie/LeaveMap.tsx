@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSectorName, useSectors } from "./parts";
 import {
-  absences, addDays, orderedSectors, dayRange, closureOn, daysBetween, holidayKey, isActive, isDayOff, sectorConflictDays, vanClashes,
+  absences, addDays, awaySummary, orderedSectors, dayRange, closureOn, daysBetween, holidayKey, isActive, isDayOff, sectorConflictDays, vanClashes,
   type AgendaEvent, type Employee, type Leave, type Sector,
 } from "./logic";
 
@@ -13,7 +13,8 @@ import {
  * horizontal, nomes fixos à esquerda, uma linha por pessoa agrupada pelo setor
  * principal. Quem tem o setor como secundário aparece embaixo, mais apagado.
  * Os dias úteis em que duas pessoas do setor estão fora ficam em vermelho na
- * linha do setor.
+ * linha do setor. Setor fechado: a linha dele resume quem está fora (nome, ou
+ * quantas pessoas) e a soma dos dias.
  */
 
 const DAY_W = 26;
@@ -73,14 +74,17 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
   const fmt = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(i18n.language, { day: "2-digit", month: "2-digit" });
   const span = (s: string, e: string) => (s === e ? fmt(s) : `${fmt(s)} – ${fmt(e)}`);
 
+  const APPROVED: CSSProperties = { backgroundColor: "hsl(var(--italy-green))", color: "white" };
+  const PENDING: CSSProperties = { backgroundImage: "repeating-linear-gradient(135deg, hsl(var(--foreground) / .18) 0 4px, hsl(var(--foreground) / .06) 4px 8px)" };
+  const AWAY: CSSProperties = { backgroundColor: "hsl(var(--muted-foreground))", color: "white" };
+
   const leaveBar = (l: Leave): Bar => {
     const approved = l.status === "approved";
     const label = t(`fe.status.${l.status}`);
     return {
       key: `l${l.id}`, start: l.start_date, end: l.end_date, label: l.hours ? `${String(l.hours).replace(".", ",")}h ${label}` : l.part !== "full" ? `½ ${label}` : label,
       title: `${nameOf(l.employee_id)} · ${label} · ${span(l.start_date, l.end_date)}`,
-      style: approved ? { backgroundColor: "hsl(var(--italy-green))", color: "white" }
-        : { backgroundImage: "repeating-linear-gradient(135deg, hsl(var(--foreground) / .18) 0 4px, hsl(var(--foreground) / .06) 4px 8px)" },
+      style: approved ? APPROVED : PENDING,
       className: approved ? "" : "border border-foreground/40 text-foreground",
       onClick: onLeave ? () => onLeave(l) : undefined,
     };
@@ -92,7 +96,7 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
       ? { backgroundImage: "repeating-linear-gradient(135deg, hsl(var(--destructive) / .85) 0 5px, hsl(var(--destructive) / .65) 5px 10px)", color: "white" }
       : ev.kind === "meeting" ? { backgroundColor: "hsl(var(--foreground))", color: "white" }
         : ev.kind === "van" ? { backgroundColor: clash ? "hsl(var(--destructive))" : "hsl(var(--primary-variant))", color: "white" }
-          : { backgroundColor: "hsl(var(--muted-foreground))", color: "white" },
+          : AWAY,
     onClick: onEvent ? () => onEvent(ev) : undefined,
   });
 
@@ -104,6 +108,22 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
   const companyEvents = events.filter((ev) => (ev.kind === "block" || ev.kind === "meeting" || ev.kind === "closure") && !ev.sector && ev.employee_ids.length === 0);
   const nameCell = "sticky left-0 z-10 shrink-0 border-r border-border bg-card";
   const toggle = (k: string) => setClosed((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+
+  // barras do setor fechado: uma pessoa mostra o nome; mais de uma, quantas são
+  const summaryBars = (sector: Sector, segments: ReturnType<typeof awaySummary>["segments"]): Bar[] => segments.map((s) => {
+    const names = s.employee_ids.map(nameOf);
+    const leave = s.refs.length === 1 ? leaves.find((l) => l.id === s.refs[0]) : undefined;
+    const one = employees.find((e) => e.id === s.employee_ids[0]);
+    return {
+      key: `s${sector}${s.start}`, start: s.start, end: s.end,
+      label: names.length === 1 ? one?.first_name?.trim() || names[0] : String(names.length),
+      title: `${names.join(", ")} · ${t(s.tone === "away" ? "fe.legend.away" : s.tone === "pending" ? "fe.legend.pending" : "fe.status.approved")} · ${span(s.start, s.end)}`,
+      style: s.tone === "approved" ? APPROVED : s.tone === "pending" ? PENDING : AWAY,
+      className: cn(s.tone === "pending" && "border border-foreground/40 text-foreground", names.length > 1 && "text-center"),
+      // um pedido só: abre ele; senão abre o setor para ver cada pessoa
+      onClick: leave && onLeave ? () => onLeave(leave) : () => toggle(sector),
+    };
+  });
 
   const Track = ({ bars, conflicts }: { bars: Bar[]; conflicts?: Set<string> }) => (
     <div className="relative h-full min-h-9 shrink-0" style={{ width, backgroundImage: grid }}>
@@ -127,8 +147,8 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
     </div>
   );
 
-  const Row = ({ name, sub, bars, faded, me, conflicts, header, onToggle, open }: {
-    name: string; sub?: string; bars: Bar[]; faded?: boolean; me?: boolean; conflicts?: Set<string>;
+  const Row = ({ name, sub, total, bars, faded, me, conflicts, header, onToggle, open }: {
+    name: string; sub?: string; total?: { days: string; people: string }; bars: Bar[]; faded?: boolean; me?: boolean; conflicts?: Set<string>;
     header?: boolean; onToggle?: () => void; open?: boolean;
   }) => (
     <div className={cn("flex border-b border-border/60", header && "bg-secondary/40")}>
@@ -137,8 +157,12 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
           className={cn(nameCell, "flex items-center gap-1.5 px-2 py-2 text-left text-xs font-bold uppercase tracking-[0.08em] hover:bg-secondary")}
           style={{ width: "var(--map-name)" }}>
           {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
-          <span className="truncate">{name}</span>
-          {sub && <span className="ml-auto shrink-0 text-[10px] font-semibold text-destructive normal-case tracking-normal">{sub}</span>}
+          <span className="min-w-0">
+            <span className="block truncate">{name}</span>
+            {total && <span className="block text-[10px] font-medium normal-case tracking-normal text-muted-foreground">{total.days}<span className="max-sm:hidden"> · {total.people}</span></span>}
+            {total && sub && <span className="block text-[10px] font-semibold normal-case tracking-normal text-destructive">{sub}</span>}
+          </span>
+          {sub && !total && <span className="ml-auto shrink-0 text-[10px] font-semibold text-destructive normal-case tracking-normal">{sub}</span>}
         </button>
       ) : (
         <div className={cn(nameCell, "px-2 py-1.5 pl-7 max-sm:pl-2", faded && "text-muted-foreground")} style={{ width: "var(--map-name)" }}>
@@ -195,11 +219,13 @@ export function LeaveMap({ from, days, employees, leaves, events, vans = [], meI
             const conflicts = conflictDays.get(sector);
             const open = !closed.has(sector);
             const sectorEvents = events.filter((ev) => (ev.kind === "block" || ev.kind === "meeting") && ev.sector === sector);
+            const away = open ? null : awaySummary([...primary, ...secondary].map((e) => e.id), leaves, events, from, to);
             return (
               <div key={sector}>
                 <Row name={sn(sector)} header open={open} onToggle={() => toggle(sector)}
                   sub={conflicts?.size ? t("fe.map.conflicts", { count: conflicts.size }) : undefined}
-                  conflicts={conflicts} bars={sectorEvents.map((ev) => eventBar(ev))} />
+                  total={away?.people ? { days: t("fe.map.days", { count: away.days, n: String(away.days).replace(".", ",") }), people: t("fe.map.people", { count: away.people }) } : undefined}
+                  conflicts={conflicts} bars={[...sectorEvents.map((ev) => eventBar(ev)), ...(away ? summaryBars(sector, away.segments) : [])]} />
                 {open && primary.map((e) => (
                   <Row key={e.id} name={e.name} me={e.id === meId} bars={personBars(e)}
                     sub={e.secondary_sector ? `+ ${sn(e.secondary_sector)}` : undefined} />
