@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { format } from "date-fns";
-import { Copy } from "lucide-react";
+import { Copy, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useDateLocale } from "@/i18n/dateLocale";
@@ -12,6 +12,7 @@ import { countryLabel } from "@/modules/shipments/data/countries";
 import { PageHeader } from "../common/PageHeader";
 import { boxSummary, totalWeight } from "../requests/api";
 import { PICKUP_REQUESTS_QUERY_KEY, listPickupRequests, pickupAddress, setPickupStatus, type PickupRequest } from "./api";
+import { PickupEmailDialog } from "./PickupEmailDialog";
 import { LIVE } from "@/lib/live";
 
 type Filter = PickupRequest["status"];
@@ -23,6 +24,7 @@ export default function PickupRequestsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("new");
+  const [mailing, setMailing] = useState<PickupRequest | null>(null);
 
   const { data: requests = [], isLoading, error } = useQuery({ queryKey: PICKUP_REQUESTS_QUERY_KEY, queryFn: listPickupRequests, ...LIVE });
   const status = useMutation({
@@ -111,6 +113,9 @@ export default function PickupRequestsPage() {
                       </Button>
                     </>
                   )}
+                  {r.status !== "rejected" && (
+                    <Button variant="outline" onClick={() => setMailing(r)}><Mail />{t("pk.mail.button")}</Button>
+                  )}
                   {r.status === "converted" && r.shipment_id && (
                     <Button asChild variant="outline"><Link to={`/shipments/${r.shipment_id}`}>{t("pk.openShipment")}</Link></Button>
                   )}
@@ -123,6 +128,7 @@ export default function PickupRequestsPage() {
           })}
         </div>
       )}
+      {mailing && <PickupEmailDialog key={mailing.id} request={mailing} onClose={() => setMailing(null)} />}
     </div>
   );
 }
