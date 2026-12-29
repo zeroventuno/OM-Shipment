@@ -94,7 +94,7 @@ export function importItemColumns(items) {
 }
 
 /**
- * doc: { number, issued_on, shipper, items, parcels, reason, notes, returned }
+ * doc: { number, issued_on, shipper, ship_to, items, parcels, reason, notes, returned }
  * Devolve Uint8Array.
  */
 export async function buildImportPdf({ doc: d, logoBytes, signatureBytes }) {
@@ -113,8 +113,8 @@ export async function buildImportPdf({ doc: d, logoBytes, signatureBytes }) {
     // --------------------------------------------------------------- pág. 1
     let page = pdf.addPage([A4.width, A4.height]);
     const f1 = pageFlow(ctx, page, 'PROFORMA INVOICE', code);
-    let y = header(ctx, page, 'PROFORMA INVOICE', code, d.issued_on);
-    y = importParties(ctx, page, y, d.shipper);
+    let y = header(ctx, page, 'PROFORMA INVOICE', code, d.issued_on, importHeader(d.ship_to));
+    y = importParties(ctx, page, y, d.shipper, d.ship_to);
 
     // faixa de informações
     const items = d.items || [];
@@ -173,8 +173,8 @@ export async function buildImportPdf({ doc: d, logoBytes, signatureBytes }) {
     // --------------------------------------------------------------- packing list
     page = pdf.addPage([A4.width, A4.height]);
     const f2 = pageFlow(ctx, page, 'PACKING LIST', code);
-    y = header(ctx, page, 'PACKING LIST', code, d.issued_on);
-    y = importParties(ctx, page, y, d.shipper);
+    y = header(ctx, page, 'PACKING LIST', code, d.issued_on, importHeader(d.ship_to));
+    y = importParties(ctx, page, y, d.shipper, d.ship_to);
     y = packingTable(ctx, page, y, d.parcels || [], items, f2);
     y = f2.room(y, 114);
     page = f2.page;
@@ -255,11 +255,24 @@ export function header(ctx, page, title, code, date, {
     return y - 12;
 }
 
-/** Remetente = cliente, destinatário = Officine Mattio (proforma IMP). */
-function importParties(ctx, page, y, shipper) {
-    return parties(ctx, page, y,
+/** Linha pequena do cabeçalho do IMP, que muda quando a entrega é em outro lugar. */
+const importHeader = (shipTo) => (shipTo?.name
+    ? { sub: 'Import into the EU · Shipper: customer · Importer: Officine Mattio · Delivery: see Ship to' }
+    : {});
+
+/**
+ * Remetente = cliente, destinatário e importador = Officine Mattio (proforma
+ * IMP). Com shipTo, mais um bloco: a mercadoria é entregue em outro endereço.
+ */
+function importParties(ctx, page, y, shipper, shipTo) {
+    const next = parties(ctx, page, y,
         { label: 'SHIPPER / EXPORTER', lines: [shipper.name, ...shipperLines(shipper)] },
         { label: 'CONSIGNEE / IMPORTER', lines: [COMPANY.name, ...COMPANY.lines, 'VAT IT03860450042'] });
+    if (!shipTo?.name) return next;
+    const country = shipTo.country ? countryLabel(shipTo.country, 'en').toUpperCase() : '—';
+    return parties(ctx, page, next,
+        { label: 'SHIP TO / DELIVERY ADDRESS', lines: [shipTo.name, ...shipperLines(shipTo)] },
+        { label: 'DELIVERY', lines: [country, 'Officine Mattio Srl is the importer of record.', 'Goods to be delivered to the Ship to address, on behalf of the importer.'] });
 }
 
 /** Duas caixas lado a lado; a 1ª linha de cada uma sai em negrito. */

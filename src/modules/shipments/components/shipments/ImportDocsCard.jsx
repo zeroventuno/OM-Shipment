@@ -11,7 +11,7 @@ import { emptyItem, cleanItems as toCleanItems } from '../../services/docItems';
 import { todayRome } from '../../services/exportDocs';
 import { CustomerSearch } from './CustomerSearch';
 import {
-    NEW_ADDRESS, addressToSave, initialAddressChoice, shipperAddressFields, shipperFromCustomer,
+    NEW_ADDRESS, addressToSave, deliveryAddressChoice, deliveryReady, initialAddressChoice, shipperAddressFields, shipperFromCustomer,
 } from '../../services/customerShipper';
 import {
     addCustomerAddress, downloadImportDoc, findCustomerForShipment, issueImportDoc, listImportDocs,
@@ -42,6 +42,13 @@ export function ImportDocsCard({ shipmentId, customerName, country, parcels }) {
     const [customerSearch, setCustomerSearch] = useState('');
     const [addresses, setAddresses] = useState([]);
     const [addressChoice, setAddressChoice] = useState('');
+    // entrega: na Officine Mattio, ou em outro endereço (cliente do cadastro ou digitado)
+    const [elsewhere, setElsewhere] = useState(false);
+    const [shipTo, setShipTo] = useState(emptyShipper);
+    const [shipSearch, setShipSearch] = useState('');
+    const [shipCustomer, setShipCustomer] = useState(null);
+    const [shipAddresses, setShipAddresses] = useState([]);
+    const [shipChoice, setShipChoice] = useState('');
     const [date, setDate] = useState(todayRome());
     const [reason, setReason] = useState('warranty');
     const [reasonText, setReasonText] = useState('');
@@ -90,6 +97,34 @@ export function ImportDocsCard({ shipmentId, customerName, country, parcels }) {
         setPicked({ id: c.id, forName: customerName });
     };
 
+    const resetShipTo = (data) => {
+        setElsewhere(!!data);
+        setShipTo({ ...emptyShipper, ...data });
+        setShipSearch('');
+        setShipCustomer(null);
+        setShipAddresses([]);
+        setShipChoice('');
+    };
+    const pickShipCustomer = async (picked2) => {
+        setShipSearch('');
+        try {
+            const c = await loadCustomer(picked2.id);
+            const options = await loadAddressOptions(c);
+            const choice = deliveryAddressChoice(options);
+            setShipCustomer(c);
+            setShipAddresses(options);
+            setShipChoice(choice);
+            setShipTo({ ...emptyShipper, ...shipperFromCustomer(c, options.find((o) => o.key === choice), {}) });
+        } catch (err) {
+            console.error('Delivery customer error:', err);
+            setError(t('imp.ship.loadFail'));
+        }
+    };
+    const chooseShipAddress = (value) => {
+        setShipChoice(value);
+        setShipTo((s) => ({ ...s, ...shipperAddressFields(shipCustomer, shipAddresses.find((o) => o.key === value)) }));
+    };
+
     useEffect(() => {
         if (!editing) setBoxes((parcels || []).map((p) => ({ width: toStr(p.width), height: toStr(p.height), depth: toStr(p.depth), weight: toStr(p.weight) })));
     }, [parcels, editing]);
@@ -98,6 +133,7 @@ export function ImportDocsCard({ shipmentId, customerName, country, parcels }) {
         setEditing(d.id);
         setShipper({ ...emptyShipper, ...d.shipper });
         setCustomerId(d.customer_id);
+        resetShipTo(d.ship_to);
         setDate(d.issued_on);
         const key = Object.keys(IMPORT_REASONS).find((k) => IMPORT_REASONS[k] === d.reason);
         setReason(key || 'other');
@@ -109,6 +145,7 @@ export function ImportDocsCard({ shipmentId, customerName, country, parcels }) {
     };
     const startNew = () => {
         setEditing(null);
+        resetShipTo(null);
         setItems([emptyItem()]);
         setNotes('');
         setReason('warranty');
@@ -125,7 +162,8 @@ export function ImportDocsCard({ shipmentId, customerName, country, parcels }) {
         .map((b) => ({ width: num(b.width), height: num(b.height), depth: num(b.depth), weight: num(b.weight), ...(b.name ? { name: b.name } : {}) }));
     const reasonValue = reason === 'other' ? reasonText.trim() : IMPORT_REASONS[reason];
     const addressMissing = !editing && customer && !addressChoice;
-    const ready = shipper.name.trim() && shipper.country && cleanItems.length > 0 && reasonValue && date && !addressMissing;
+    const shipMissing = elsewhere && !deliveryReady(shipTo);
+    const ready = shipper.name.trim() && shipper.country && cleanItems.length > 0 && reasonValue && date && !addressMissing && !shipMissing;
     const nextLabel = editing ? docs.find((d) => d.id === editing)?.code : null;
 
     const issue = async () => {
@@ -139,6 +177,7 @@ export function ImportDocsCard({ shipmentId, customerName, country, parcels }) {
                 customer_id: customerId,
                 issued_on: date,
                 shipper: Object.fromEntries(Object.entries(shipper).map(([k, v]) => [k, String(v).trim()])),
+                ship_to: elsewhere ? Object.fromEntries(Object.entries(shipTo).map(([k, v]) => [k, String(v ?? '').trim()])) : null,
                 items: cleanItems,
                 parcels: cleanBoxes,
                 reason: reasonValue,
@@ -162,9 +201,28 @@ export function ImportDocsCard({ shipmentId, customerName, country, parcels }) {
         }
     };
 
-    const field = (label, key, props = {}) => (
-        <Input label={label} value={shipper[key]} onChange={(e) => setShipper({ ...shipper, [key]: e.target.value })} {...props} />
-    );
+    const partyFields = (data, set) => {
+        const field = (label, key) => <Input label={label} value={data[key]} onChange={(e) => set({ ...data, [key]: e.target.value })} />;
+        return (
+            <>
+                {field(t('imp.name'), 'name')}
+                {field(t('imp.address'), 'address')}
+                <div className="grid grid-cols-2 gap-3">
+                    {field(t('imp.postal'), 'postal_code')}
+                    {field(t('imp.city'), 'city')}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                    {field(t('imp.country'), 'country')}
+                    {field(t('imp.tax'), 'tax_id')}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                    {field(t('imp.phone'), 'phone')}
+                    {field('E-mail', 'email')}
+                </div>
+                {field(t('imp.contact'), 'contact')}
+            </>
+        );
+    };
     const small = 'h-9 w-full rounded-md border border-input bg-card px-2 text-sm';
     const eyebrow = 'mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground';
 
@@ -228,21 +286,36 @@ export function ImportDocsCard({ shipmentId, customerName, country, parcels }) {
                             {!editing && customer && addressChoice === NEW_ADDRESS && (
                                 <p className="text-xs text-muted-foreground">{t('imp.newAddressHint')}</p>
                             )}
-                            {field(t('imp.name'), 'name')}
-                            {field(t('imp.address'), 'address')}
-                            <div className="grid grid-cols-2 gap-3">
-                                {field(t('imp.postal'), 'postal_code')}
-                                {field(t('imp.city'), 'city')}
+                            {partyFields(shipper, setShipper)}
+                        </div>
+
+                        <div className="space-y-3">
+                            <span className={eyebrow}>{t('imp.ship')}</span>
+                            <div className="space-y-1.5">
+                                {[[false, t('imp.ship.om')], [true, <><strong>{t('imp.ship.other')}</strong> — {t('imp.ship.otherHint')}</>]].map(([val, label]) => (
+                                    <label key={String(val)} className="flex items-start gap-2 text-sm cursor-pointer">
+                                        <input type="radio" name="imp-ship" className="mt-1 accent-primary" checked={elsewhere === val} onChange={() => setElsewhere(val)} />
+                                        <span>{label}</span>
+                                    </label>
+                                ))}
                             </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                {field(t('imp.country'), 'country')}
-                                {field(t('imp.tax'), 'tax_id')}
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                {field(t('imp.phone'), 'phone')}
-                                {field('E-mail', 'email')}
-                            </div>
-                            {field(t('imp.contact'), 'contact')}
+                            {elsewhere && (
+                                <div className="space-y-3 rounded-md border border-dashed border-border p-3">
+                                    <div className="space-y-1">
+                                        <CustomerSearch value={shipSearch} onChange={setShipSearch} onSelect={pickShipCustomer} />
+                                        <p className="text-xs text-muted-foreground">{t('imp.ship.search')}</p>
+                                    </div>
+                                    {shipAddresses.length > 1 && (
+                                        <div>
+                                            <label htmlFor="imp-ship-address" className={eyebrow}>{t('imp.ship.address')}</label>
+                                            <select id="imp-ship-address" className="flex h-10 w-full rounded-md border border-input bg-card px-3 text-sm" value={shipChoice} onChange={(e) => chooseShipAddress(e.target.value)}>
+                                                {shipAddresses.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                                            </select>
+                                        </div>
+                                    )}
+                                    {partyFields(shipTo, setShipTo)}
+                                </div>
+                            )}
                         </div>
 
                         <div className="space-y-3">
@@ -289,7 +362,7 @@ export function ImportDocsCard({ shipmentId, customerName, country, parcels }) {
                             <Download className="mr-2 h-4 w-4" />
                             {busy ? t('Generating...') : editing ? t('imp.saveDownload', { code: nextLabel }) : t('imp.issue')}
                         </Button>
-                        {!ready && <p className="text-xs text-muted-foreground">{t(addressMissing ? 'imp.addressMissing' : 'imp.missing')}</p>}
+                        {!ready && <p className="text-xs text-muted-foreground">{t(addressMissing ? 'imp.addressMissing' : shipMissing ? 'imp.ship.missing' : 'imp.missing')}</p>}
                         <Link to="/shipments/import-docs" className="block text-center text-xs text-muted-foreground underline">{t('imp.register')}</Link>
                     </>
                 )}

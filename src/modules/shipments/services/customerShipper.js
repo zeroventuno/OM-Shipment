@@ -42,6 +42,12 @@ export function initialAddressChoice(options) {
     return options.length ? '' : NEW_ADDRESS;
 }
 
+/** Endereço de entrega sugerido para um cliente: o preferido, senão o primeiro. */
+export const deliveryAddressChoice = (options) => (options.find((o) => o.address.is_default) || options[0])?.key || '';
+
+/** Entrega completa: nome, endereço, cidade e país (o banco confere igual). */
+export const deliveryReady = (d) => ['name', 'address', 'city', 'country'].every((k) => String(d?.[k] || '').trim());
+
 /** Campos do remetente que dependem do endereço escolhido. */
 export function shipperAddressFields(customer, option, pickupCountry) {
     const a = option?.address;

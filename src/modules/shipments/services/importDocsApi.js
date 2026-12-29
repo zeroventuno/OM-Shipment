@@ -8,7 +8,7 @@ import { getAddressRoles, listAddresses, saveAddress } from '@/modules/customers
 
 /** Proforma de importação: leitura, emissão (número dado pelo banco) e PDF. */
 
-const COLS = 'id, number, code, issued_on, shipment_id, customer_id, shipper, items, parcels, reason, notes, returned, total_value, cancelled, created_at';
+const COLS = 'id, number, code, issued_on, shipment_id, customer_id, shipper, ship_to, items, parcels, reason, notes, returned, total_value, cancelled, created_at';
 
 export async function listImportDocs(shipmentId) {
     let q = supabase.from('import_documents').select(COLS).order('number', { ascending: false });

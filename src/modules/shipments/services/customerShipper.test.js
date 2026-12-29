@@ -57,3 +57,17 @@ describe('customerShipper', () => {
         expect(addressToSave({ ...base, address: 'Calle 1 Int 2', postal_code: '36300', city: 'San Francisco' }, options)).toBeNull();
     });
 });
+
+describe('entrega do IMP em outro endereço', () => {
+    it('sugere o endereço preferido do cliente e exige o mínimo', async () => {
+        const { deliveryAddressChoice, deliveryReady } = await import('./customerShipper');
+        const opts = [{ key: 'a', address: {} }, { key: 'b', address: { is_default: true } }];
+        expect(deliveryAddressChoice(opts)).toBe('b');
+        expect(deliveryAddressChoice(opts.slice(0, 1))).toBe('a');
+        expect(deliveryAddressChoice([])).toBe('');
+        const d = { name: 'Shop', address: 'Via 1', city: 'Torino', country: 'Itália' };
+        expect(deliveryReady(d)).toBe(true);
+        expect(deliveryReady({ ...d, city: ' ' })).toBe(false);
+        expect(deliveryReady(null)).toBe(false);
+    });
+});

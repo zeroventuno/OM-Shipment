@@ -287,6 +287,14 @@ export const shipmentResources = {
             "imp.newAddress": "+ Novo endereço",
             "imp.newAddressHint": "Ao emitir, este endereço fica salvo na ficha do cliente (precisa de endereço, cidade e país).",
             "imp.addressMissing": "Escolha o endereço da retirada.",
+            "imp.ship": "Entrega da mercadoria",
+            "imp.ship.om": "Na Officine Mattio",
+            "imp.ship.other": "Em outro endereço",
+            "imp.ship.otherHint": "a Officine Mattio continua como importadora; nos documentos entra também o endereço de entrega (Ship to).",
+            "imp.ship.search": "Procure um cliente do cadastro para puxar o endereço, ou digite abaixo.",
+            "imp.ship.address": "Endereço de entrega",
+            "imp.ship.missing": "Complete a entrega: nome, endereço, cidade e país.",
+            "imp.ship.loadFail": "Não deu para carregar os endereços deste cliente. Digite abaixo.",
             "imp.addressNotSaved": "O documento foi emitido, mas o endereço não foi salvo na ficha do cliente.",
 
             // Documentos de exportação (fora da UE)
@@ -709,6 +717,14 @@ export const shipmentResources = {
             "imp.newAddress": "+ Nuovo indirizzo",
             "imp.newAddressHint": "All'emissione, questo indirizzo viene salvato nella scheda del cliente (servono indirizzo, città e paese).",
             "imp.addressMissing": "Scegli l'indirizzo del ritiro.",
+            "imp.ship": "Consegna della merce",
+            "imp.ship.om": "Alla Officine Mattio",
+            "imp.ship.other": "A un altro indirizzo",
+            "imp.ship.otherHint": "la Officine Mattio resta l'importatore; nei documenti compare anche l'indirizzo di consegna (Ship to).",
+            "imp.ship.search": "Cerca un cliente in anagrafica per compilare l'indirizzo, oppure scrivilo qui sotto.",
+            "imp.ship.address": "Indirizzo di consegna",
+            "imp.ship.missing": "Completa la consegna: nome, indirizzo, città e paese.",
+            "imp.ship.loadFail": "Impossibile caricare gli indirizzi di questo cliente. Scrivili qui sotto.",
             "imp.addressNotSaved": "Il documento è stato emesso, ma l'indirizzo non è stato salvato nella scheda del cliente.",
 
             // Documenti export (extra UE)
