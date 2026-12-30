@@ -21,6 +21,7 @@ import {
 } from "./api";
 import { sourceLabel } from "./CustomersPage";
 import { BrokerCard, rolesKey } from "./BrokerCard";
+import { DistributorCard } from "./DistributorCard";
 import { QuoteEmailDialog } from "./QuoteEmailDialog";
 import { shareCustomerCard } from "./CustomerCard";
 import { SendCardDialog } from "./SendCardDialog";
@@ -276,6 +277,7 @@ export default function CustomerDetailPage() {
             })}
           </DetailCard>
           {c && addresses.data && <BrokerCard customer={c} addresses={addresses.data} />}
+          {c && <DistributorCard key={c.id} customerId={c.id} />}
           </div>
         )}
       </div>

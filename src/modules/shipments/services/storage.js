@@ -39,6 +39,8 @@ const mapToDb = (s) => ({
     customer_cost_pickup: s.customerCostPickup || false,
     is_pickup: s.isPickup || false,
     pod_files: s.podFiles || [],
+    // fatura e PDF de exportação: [{ path, name, kind }]
+    documents: s.documents || [],
     // Vínculo com assistência/garantia (o banco copia os dados do envio para lá)
     ticket_id: s.ticketId || null,
     warranty_id: s.warrantyId || null,
@@ -72,6 +74,7 @@ const mapFromDb = (s) => ({
     customerCostPickup: s.customer_cost_pickup || false,
     isPickup: s.is_pickup || false,
     podFiles: s.pod_files || [],
+    documents: s.documents || [],
     ticketId: s.ticket_id || null,
     warrantyId: s.warranty_id || null,
     serviceLevel: s.service_level || 'standard',
@@ -382,6 +385,21 @@ export const storageService = {
 
         if (error) {
             console.error('Supabase POD upload error:', error);
+            throw error;
+        }
+
+        return path;
+    },
+
+    // Fatura ou PDF de exportação do envio (mesmo bucket privado).
+    uploadDocument: async (file) => {
+        if (!supabase) throw new Error('Supabase not configured');
+
+        const path = `docs/${crypto.randomUUID()}.pdf`;
+        const { error } = await supabase.storage.from(POD_BUCKET).upload(path, file, { contentType: 'application/pdf' });
+
+        if (error) {
+            console.error('Supabase document upload error:', error);
             throw error;
         }
 

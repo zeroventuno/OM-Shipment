@@ -1,11 +1,13 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Plus, Trash2, Save, TrendingDown, AlertCircle, FileUp } from 'lucide-react';
+import { Plus, Trash2, Save, TrendingDown, AlertCircle, FileUp, Mail } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { PhotoUpload } from '../components/shipments/PhotoUpload';
 import { PodUpload } from '../components/shipments/PodUpload';
+import { ShipmentDocs } from '../components/shipments/ShipmentDocs';
+import { ShipmentEmailDialog } from '../email/ShipmentEmailDialog';
 import { ExportDocsCard } from '../components/shipments/ExportDocsCard';
 import { ImportDocsCard } from '../components/shipments/ImportDocsCard';
 import { CustomerSearch } from '../components/shipments/CustomerSearch';
@@ -67,6 +69,8 @@ export default function NewShipment() {
         // Ritiro: a mercadoria vem do cliente para a OM (envio ao contrário)
         isPickup: false,
         podFiles: [],
+        // fatura e PDF de exportação guardados com o envio
+        documents: [],
         // Carregado junto com o envio: sem isso, salvar uma edição gravaria
         // status undefined, que vira NULL no banco e apagaria um 'Delivered'.
         status: undefined,
@@ -113,6 +117,42 @@ export default function NewShipment() {
 
     const [loadError, setLoadError] = useState('');
 
+    // Fatura e PDF de exportação: sobem na hora, valem ao salvar o envio.
+    const [docsBusy, setDocsBusy] = useState(0);
+    const [docsError, setDocsError] = useState('');
+    const docPaths = useRef(new Set()); // tudo que já passou por este envio, para limpar ao salvar
+    const savedTracking = useRef('');
+    // janela de e-mail: null | 'button' | 'saved' (aberta ao salvar; fechar volta para a lista)
+    const [mail, setMail] = useState(null);
+
+    const addDocument = async (file, kind) => {
+        setDocsError('');
+        if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) return setDocsError(t('sd.err.pdf'));
+        if (file.size > 10 * 1024 * 1024) return setDocsError(t('File is too large (max 10 MB)'));
+        setDocsBusy((n) => n + 1);
+        try {
+            const path = await storageService.uploadDocument(file);
+            docPaths.current.add(path);
+            // o mesmo arquivo de novo, ou um PDF de exportação refeito, substitui o anterior
+            setFormData((f) => ({
+                ...f,
+                documents: [...f.documents.filter((d) => (kind === 'export' ? d.kind !== 'export' : d.kind !== kind || d.name !== file.name)), { path, name: file.name, kind }],
+            }));
+        } catch {
+            setDocsError(t('sd.err.upload'));
+        } finally {
+            setDocsBusy((n) => n - 1);
+        }
+    };
+    const removeDocument = (path) => setFormData((f) => ({ ...f, documents: f.documents.filter((d) => d.path !== path) }));
+    // só depois de salvar: apagar antes deixaria o envio apontando para um arquivo que não existe
+    const cleanDocuments = (kept) => {
+        const keep = new Set(kept.map((d) => d.path));
+        docPaths.current.forEach((path) => {
+            if (!keep.has(path)) storageService.deletePod(path).catch(() => {});
+        });
+    };
+
     // Nomes dos países no idioma atual, em ordem alfabética desse idioma.
     const localizedCountries = useMemo(() => {
         const lang = i18n.language || 'pt';
@@ -141,6 +181,7 @@ export default function NewShipment() {
                             customerCostPickup: shipment.customerCostPickup || false,
                             isPickup: shipment.isPickup || false,
                             podFiles: shipment.podFiles || [],
+                            documents: shipment.documents || [],
                             status: shipment.status,
                             linkType: shipment.ticketId ? 'ticket' : shipment.warrantyId ? 'warranty' : 'order',
                             ticketId: shipment.ticketId,
@@ -151,6 +192,8 @@ export default function NewShipment() {
                             pickupRequestId: shipment.pickupRequestId,
                             parcels: shipment.parcels
                         });
+                        savedTracking.current = shipment.trackingCode?.trim() || '';
+                        (shipment.documents || []).forEach((d) => docPaths.current.add(d.path));
                         setQuotes(shipment.allQuotes || []);
                         if (shipment.selectedQuote) {
                             setSelectedQuoteId(shipment.selectedQuote.id);
@@ -337,6 +380,7 @@ export default function NewShipment() {
         if (!file) return;
         setInvoiceRead(null);
         setInvoiceCustomer(null);
+        if (!formData.isPickup) addDocument(file, 'invoice');
         try {
             const r = parseInvoiceText(await pdfLines(new Uint8Array(await file.arrayBuffer())));
             await fillFromInvoice({ ...r, orderType: orderTypeFromHs(r.items.map((x) => x.hs_code)) });
@@ -363,6 +407,7 @@ export default function NewShipment() {
 
     const handleSubmit = async (e) => {
         if (e) e.preventDefault();
+        if (docsBusy > 0) return;
 
         console.log('handleSubmit called', { isEditing, hasAnalysis: !!analysis });
 
@@ -487,8 +532,15 @@ export default function NewShipment() {
                 alert(t('Shipment registered successfully!'));
             }
 
-            console.log('Navigating to dashboard...');
-            navigate('/shipments');
+            cleanDocuments(shipmentData.documents || []);
+
+            // Tracking gravado pela primeira vez = envio fechado: hora do e-mail ao cliente.
+            if (!formData.isPickup && formData.trackingCode?.trim() && !savedTracking.current) {
+                savedTracking.current = formData.trackingCode.trim();
+                setMail('saved');
+            } else {
+                navigate('/shipments');
+            }
         } catch (error) {
             console.error('Error submitting form:', error);
             alert(`Erro ao salvar: ${error.message}`);
@@ -508,6 +560,11 @@ export default function NewShipment() {
                         {isEditing ? t('Update Shipment Data') : t('Compare Prices')}
                     </p>
                 </div>
+                {isEditing && !formData.isPickup && (
+                    <Button type="button" variant="outlined" disabled={docsBusy > 0 || !formData.customerName} onClick={() => setMail('button')}>
+                        <Mail className="h-4 w-4 mr-2" /> {t('se.button')}
+                    </Button>
+                )}
             </div>
 
             {request && (
@@ -567,6 +624,7 @@ export default function NewShipment() {
                                     variant="outlined"
                                     size="sm"
                                     type="button"
+                                    disabled={isLoading || docsBusy > 0}
                                 >
                                     <Save className="h-4 w-4 mr-2" /> {t('Save')}
                                 </Button>
@@ -798,6 +856,12 @@ export default function NewShipment() {
                                     onPhotosChange={(urls) => setFormData({ ...formData, photoUrls: urls })}
                                 />
                             </div>
+                            {!formData.isPickup && (
+                                <div className="space-y-2">
+                                    <span className={LBL}>{t('sd.title')}</span>
+                                    <ShipmentDocs documents={formData.documents} busy={docsBusy > 0} error={docsError} onAdd={addDocument} onRemove={removeDocument} />
+                                </div>
+                            )}
                             <div className="space-y-2">
                                 <span className={LBL}>{t('Proof of delivery')}</span>
                                 <PodUpload
@@ -920,7 +984,7 @@ export default function NewShipment() {
                                         onClick={handleSubmit}
                                         className="w-full bg-white text-primary hover:bg-gray-100 mt-4 font-bold shadow-lg"
                                         size="lg"
-                                        disabled={isLoading}
+                                        disabled={isLoading || docsBusy > 0}
                                     >
                                         <Save className="mr-2 h-5 w-5" />
                                         {isLoading ? t('Saving...') : (isEditing ? t('Update Shipment') : t('Register Shipment'))}
@@ -938,7 +1002,7 @@ export default function NewShipment() {
                                         onClick={handleSubmit}
                                         className="w-full bg-white text-primary hover:bg-gray-100 mt-4 font-bold shadow-lg"
                                         size="lg"
-                                        disabled={isLoading}
+                                        disabled={isLoading || docsBusy > 0}
                                     >
                                         <Save className="mr-2 h-5 w-5" />
                                         {isLoading ? t('Saving...') : (isEditing ? t('Update Shipment') : t('Register Shipment'))}
@@ -968,11 +1032,20 @@ export default function NewShipment() {
                             parcels={formData.parcels}
                             reference={formData.orderId}
                             onInvoiceRead={fillFromInvoice}
+                            onInvoiceFile={(file) => addDocument(file, 'invoice')}
+                            onGenerated={(file) => addDocument(file, 'export')}
                             onDestination={(c) => setFormData((f) => ({ ...f, destinationCountry: c }))}
                         />
                     )}
                 </div>
             </div>
+            {mail && (
+                <ShipmentEmailDialog
+                    shipment={{ ...formData, carrier: formData.customerCostPickup ? null : analysis?.selected?.carrier }}
+                    documents={formData.documents}
+                    onClose={() => { if (mail === 'saved') navigate('/shipments'); setMail(null); }}
+                />
+            )}
             <QuickTicketDialog
                 open={quick === 'ticket'}
                 onClose={() => setQuick(null)}

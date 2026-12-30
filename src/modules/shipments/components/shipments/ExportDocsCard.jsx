@@ -34,14 +34,14 @@ const num = (v) => Number(String(v ?? '').trim().replace(/\./g, '').replace(',',
 
 /**
  * Documentos de alfândega de um envio fora da UE, num PDF só:
- *   - a fatura do gestionale (PDF enviado aqui, não fica salvo), assinada;
+ *   - a fatura do gestionale (PDF enviado aqui), assinada;
  *   - a Commercial Invoice em inglês, com artigos, HS, origem e, para o Reino
  *     Unido, a declaração de origem com o número REX;
  *   - o packing list, quando o envio tem caixas, com a referência do DDT;
  *   - a cópia do DDT (bolla di scarico), quando carregado (também não fica salvo);
  *   - a declaração de livre exportação e, se precisar, o mandato EUR.1.
  */
-export function ExportDocsCard({ customerName, invoiceValue, country, parcels, reference, onInvoiceRead, onDestination }) {
+export function ExportDocsCard({ customerName, invoiceValue, country, parcels, reference, onInvoiceRead, onInvoiceFile, onGenerated, onDestination }) {
     const { t, i18n } = useTranslation();
     const fileRef = useRef(null);
     const ddtRef = useRef(null);
@@ -182,6 +182,7 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
         if (file.size > MAX_BYTES) return setError(t('exp.err.size'));
         const bytes = new Uint8Array(await file.arrayBuffer());
         setInvoice({ name: file.name, bytes });
+        onInvoiceFile?.(file); // guardada com o envio, para o e-mail
         // "FT 1255 - cliente.pdf" / "FTI_1356_EC_#60019.pdf" → 1255 / 1356
         const m = /(?:FTI?|fatt(?:ura)?|invoice)[\s_.-]*(\d{1,6})/i.exec(file.name);
         if (m && !number) setNumber(m[1]);
@@ -329,7 +330,9 @@ export function ExportDocsCard({ customerName, invoiceValue, country, parcels, r
                 saveCodeRelations(goods.filter((g) => g.code && g.catalog_id).map((g) => ({ code: codeBase(g.code), catalogId: g.catalog_id })), catalog).catch(() => {});
             }
             const who = (customerName || '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
-            downloadBytes(bytes, `Export_FT${number.trim()}${who ? `_${who}` : ''}.pdf`);
+            const fileName = `Export_FT${number.trim()}${who ? `_${who}` : ''}.pdf`;
+            downloadBytes(bytes, fileName);
+            onGenerated?.(new File([bytes], fileName, { type: 'application/pdf' }));
         } catch (err) {
             console.error('Export docs error:', err);
             setError(t('exp.err.build'));
