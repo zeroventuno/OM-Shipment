@@ -423,7 +423,7 @@ export function newLinkToken(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** O que a pessoa pode cancelar sozinha pelo link (o banco confere de novo). */
+/** O que a pessoa pode mudar ou cancelar sozinha pelo link (o banco confere de novo). */
 export const canSelfCancel = (l: Pick<Leave, "status" | "start_date">, today: string) =>
   l.status === "pending" || l.status === "proposed" || (l.status === "approved" && l.start_date >= today);
 

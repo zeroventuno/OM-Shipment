@@ -241,6 +241,7 @@ function RequestsTab({ employees, leaves, events, onDecide }: {
                     <p className="font-semibold">{person?.name ?? "—"} <span className="text-xs font-normal text-muted-foreground">· {person && sn(person.primary_sector)}</span></p>
                     <p className="text-sm">{span(l.start_date, l.end_date)} · {duration(l)}</p>
                     {l.note && <p className="text-sm text-muted-foreground">“{l.note}”</p>}
+                    <EditedNote leave={l} />
                     {l.status === "proposed" && l.proposed_start && <p className="text-sm font-medium">{t("fe.proposedDates", { dates: span(l.proposed_start, l.proposed_end!) })}</p>}
                     {l.status === "cancelled" && l.cancelled_by && <p className="text-xs text-muted-foreground">{t(`fe.cancelledBy.${l.cancelled_by}`)}</p>}
                     {l.response_note && <p className="text-xs text-muted-foreground">{t("fe.response")}: {l.response_note}</p>}
@@ -261,6 +262,20 @@ function RequestsTab({ employees, leaves, events, onDecide }: {
   );
 }
 
+/** Pedido mudado pela pessoa e ainda sem resposta: mostra o que estava aprovado antes. */
+function EditedNote({ leave }: { leave: StaffLeave }) {
+  const { t } = useTranslation();
+  const span = useDates();
+  const duration = useDuration();
+  if (leave.status !== "pending" || !leave.edited_at) return null;
+  const was = leave.edited_from;
+  return (
+    <p className="text-sm font-medium">
+      {was ? t("fe.editedApproved", { was: `${span(was.start_date, was.end_date)} · ${duration(was)}` }) : t("fe.edited")}
+    </p>
+  );
+}
+
 function DecideDialog({ leave, employees, leaves, events, onClose }: {
   leave: StaffLeave; employees: StaffEmployee[]; leaves: StaffLeave[]; events: StaffEvent[]; onClose: () => void;
 }) {
@@ -274,8 +289,8 @@ function DecideDialog({ leave, employees, leaves, events, onClose }: {
   const [end, setEnd] = useState(leave.proposed_end ?? leave.end_date);
   // depois de salvar, o diálogo fica aberto para avisar pelo WhatsApp
   const [saved, setSaved] = useState<StaffLeave | null>(null);
-  const save = useSave(async (d: Parameters<typeof decideLeave>[1]) => {
-    await decideLeave(leave.id, d);
+  const save = useSave(async (d: Parameters<typeof decideLeave>[2]) => {
+    await decideLeave(leave.id, leave.updated_at, d);
     setSaved({ ...leave, status: d.status, response_note: d.note?.trim() || null,
       proposed_start: d.status === "proposed" ? d.start : null, proposed_end: d.status === "proposed" ? d.end : null });
   });
@@ -300,6 +315,7 @@ function DecideDialog({ leave, employees, leaves, events, onClose }: {
             <span className="text-sm">{span(leave.start_date, leave.end_date)} · {duration(leave)}</span>
           </div>
           {leave.note && <p className="text-sm text-muted-foreground">“{leave.note}”</p>}
+          <EditedNote leave={leave} />
           <Conflicts leave={leave} employees={employees} leaves={leaves} events={events} />
           {proposing && (
             <div className="grid gap-3 sm:grid-cols-2">

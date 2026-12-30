@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -13,7 +13,7 @@ import { InstallHint } from "@/components/InstallHint";
 import { AgendaForm, MyAgenda, type AgendaMode } from "./FormAgenda";
 import { cn } from "@/lib/utils";
 import { MonthNav, PartPicker, Section, SectorsProvider, StatusChip, useDuration, useMonthWindow } from "./parts";
-import { ferieFormAnswer, ferieFormCancel, ferieFormData, ferieFormSubmit, type FormRequest } from "./api";
+import { ferieFormAnswer, ferieFormCancel, ferieFormData, ferieFormSubmit, ferieFormUpdate, type FormRequest } from "./api";
 import { shortages, canSelfCancel, absences, blockingEvent, conflictsFor, displayName, parseHours, sectorNamer, todayRome, validateLeave, type DayPart } from "./logic";
 import { LIVE } from "@/lib/live";
 import { HubAgenda } from "./HubAgenda";
@@ -44,7 +44,10 @@ export default function FerieFormPage() {
   });
   const [draft, setDraft] = useState(empty);
   const [error, setError] = useState("");
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<"new" | "edited" | null>(null);
+  // pedido em edição: usa o mesmo formulário do novo
+  const [editing, setEditing] = useState<FormRequest | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [mode, setMode] = useState<"leave" | AgendaMode>("leave");
   const [params, setParams] = useSearchParams();
   const clienti = useQuery({ queryKey: ["hub-customers-allowed", token], queryFn: () => hubCustomersAllowed(token), staleTime: 10 * 60_000 });
@@ -63,31 +66,43 @@ export default function FerieFormPage() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: key });
   const submit = useMutation({
-    mutationFn: () => ferieFormSubmit(token, { ...draft, hours: draft.part === "full" ? null : parseHours(draft.hours) }),
-    onSuccess: () => { setDraft(empty()); setSent(true); refresh(); },
+    mutationFn: async () => {
+      const r = { ...draft, hours: draft.part === "full" ? null : parseHours(draft.hours) };
+      await (editing ? ferieFormUpdate(token, editing.id, r) : ferieFormSubmit(token, r));
+    },
+    onSuccess: () => { setSent(editing ? "edited" : "new"); setEditing(null); setDraft(empty()); refresh(); },
     onError: (e: { code?: string; message?: string; hint?: string }) => setError(
       e.hint === "blocked" ? e.message!.replace(/^blocked: /, `${t("fe.err.blocked")}: `)
-        : e.code === "23P01" ? t("fe.err.overlap") : e.code === "53400" ? t("fe.err.busy") : t("fe.err.send")),
+        : e.code === "23P01" ? t("fe.err.overlap") : e.code === "53400" ? t("fe.err.busy")
+          : e.code === "P0002" ? t("fe.form.editFailed") : t("fe.err.send")),
   });
-  const cancel = useMutation({ mutationFn: (id: string) => ferieFormCancel(token, id), onSuccess: refresh, onError: () => { refresh(); window.alert(t("fe.form.cancelFailed")); } });
+  const startEdit = (r: FormRequest) => {
+    setEditing(r);
+    setDraft({ start_date: r.start_date, end_date: r.end_date, part: r.part, hours: r.hours ? String(Number(r.hours)).replace(".", ",") : "", note: r.note ?? "" });
+    setError(""); setSent(null); setMode("leave");
+    // o formulário fica acima da lista (e pode não estar montado, em outra aba)
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+  const stopEdit = () => { setEditing(null); setDraft(empty()); setError(""); };
+  const cancel = useMutation({ mutationFn: (id: string) => ferieFormCancel(token, id), onSuccess: (_r, id) => { if (editing?.id === id) stopEdit(); refresh(); }, onError: () => { refresh(); window.alert(t("fe.form.cancelFailed")); } });
   const answer = useMutation({ mutationFn: ({ id, accept }: { id: string; accept: boolean }) => ferieFormAnswer(token, id, accept), onSuccess: refresh });
 
   const preview = useMemo(() => {
     const d = data.data;
     if (!d || !draft.start_date || !draft.end_date || draft.end_date < draft.start_date) return null;
     return {
-      peers: conflictsFor(d.me, draft.start_date, draft.end_date, d.employees, absences(d.leaves, d.events), undefined, d),
-      short: shortages(d.me, draft.start_date, draft.end_date, d.employees, absences(d.leaves, d.events), undefined, d),
+      peers: conflictsFor(d.me, draft.start_date, draft.end_date, d.employees, absences(d.leaves, d.events), editing?.id, d),
+      short: shortages(d.me, draft.start_date, draft.end_date, d.employees, absences(d.leaves, d.events), editing?.id, d),
       block: blockingEvent(d.me, draft.start_date, draft.end_date, d.events),
       duration: duration({ ...draft, hours: draft.part === "full" ? null : parseHours(draft.hours) || null }),
     };
-  }, [data.data, draft]);
+  }, [data.data, draft, editing]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     const problem = validateLeave(draft, today, data.data?.events) ?? (preview?.block ? "fe.err.blocked" : null);
     setError(problem ? t(problem) : "");
-    setSent(false);
+    setSent(null);
     if (!problem) submit.mutate();
   };
 
@@ -157,8 +172,14 @@ export default function FerieFormPage() {
             <AgendaForm key={mode} token={token} mode={mode} vans={d.vans ?? []} events={d.events} employees={d.employees} meId={d.me.id} onDone={refresh} />
           </Section>
         ) : (
-        <form onSubmit={onSubmit} noValidate>
-          <Section title={t("fe.form.new")}>
+        <form ref={formRef} onSubmit={onSubmit} noValidate className="scroll-mt-4">
+          <Section title={t(editing ? "fe.form.editTitle" : "fe.form.new")}>
+            {editing && (
+              <p className="rounded-md border border-border bg-secondary/50 px-3 py-2 text-sm">
+                <span className="font-semibold">{span(editing.start_date, editing.end_date)} · {duration(editing)}</span><br />
+                {t(editing.status === "approved" ? "fe.form.editApprovedHint" : "fe.form.editHint")}
+              </p>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={t("fe.from")}><Input type="date" min={today} value={draft.start_date} onChange={(e) => {
                 const v = e.target.value;
@@ -194,10 +215,13 @@ export default function FerieFormPage() {
             )}
 
             {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
-            {sent && <p role="status" className="flex items-center gap-2 text-sm font-medium"><CheckCircle2 className="h-4 w-4" />{t("fe.form.sent")}</p>}
-            <Button type="submit" size="lg" className="self-start" disabled={submit.isPending}>
-              {submit.isPending && <Loader2 className="animate-spin" />}{t("fe.form.send")}
-            </Button>
+            {sent && <p role="status" className="flex items-center gap-2 text-sm font-medium"><CheckCircle2 className="h-4 w-4" />{t(sent === "edited" ? "fe.form.editSent" : "fe.form.sent")}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" size="lg" disabled={submit.isPending}>
+                {submit.isPending && <Loader2 className="animate-spin" />}{t(editing ? "fe.form.editSend" : "fe.form.send")}
+              </Button>
+              {editing && <Button type="button" size="lg" variant="outline" disabled={submit.isPending} onClick={stopEdit}>{t("fe.form.editStop")}</Button>}
+            </div>
           </Section>
         </form>
         )}
@@ -222,6 +246,9 @@ export default function FerieFormPage() {
                         <Button size="sm" disabled={answer.isPending} onClick={() => answer.mutate({ id: r.id, accept: true })}>{t("fe.form.accept")}</Button>
                         <Button size="sm" variant="outline" disabled={answer.isPending} onClick={() => answer.mutate({ id: r.id, accept: false })}>{t("fe.form.decline")}</Button>
                       </>
+                    )}
+                    {canSelfCancel(r, win.today) && (
+                      <Button size="sm" variant="outline" disabled={submit.isPending} onClick={() => startEdit(r)}>{t("fe.form.edit")}</Button>
                     )}
                     {canSelfCancel(r, win.today) && (
                       <Button size="sm" variant="ghost" disabled={cancel.isPending} onClick={() => { if (window.confirm(t(r.status === "approved" ? "fe.form.confirmCancelApproved" : "fe.form.confirmCancel"))) cancel.mutate(r.id); }}>{t("fe.form.cancel")}</Button>

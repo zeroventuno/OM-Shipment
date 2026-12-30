@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { requireSupabase } from "@/lib/supabase";
 import type { AgendaEvent, DayPart, Employee, Leave, LeaveStatus, NameOrder, Sector, SectorInfo } from "./logic";
 
@@ -22,7 +23,11 @@ export interface StaffLeave extends Leave {
   decided_at: string | null;
   cancelled_at: string | null;
   cancelled_by: "employee" | "office" | null;
+  /** Mudado pela pessoa: quando, e o que estava aprovado antes (null se nada estava). */
+  edited_at: string | null;
+  edited_from: Pick<Leave, "start_date" | "end_date" | "part" | "hours"> | null;
   created_at: string;
+  updated_at: string;
 }
 
 export interface StaffEvent extends AgendaEvent {
@@ -97,7 +102,8 @@ export async function deleteEmployee(id: string) {
 export const setEmployeeToken = async (id: string, link_token: string | null) =>
   check(await db().from("employees").update({ link_token }).eq("id", id));
 
-export async function decideLeave(id: string, decision:
+/** Responde a um pedido. seen: o updated_at que estava na tela; se a pessoa mudou o pedido depois disso, não grava. */
+export async function decideLeave(id: string, seen: string, decision:
   | { status: Extract<LeaveStatus, "approved" | "rejected" | "pending">; note?: string }
   | { status: "proposed"; start: string; end: string; note?: string }) {
   const { data: { user } } = await db().auth.getUser();
@@ -109,7 +115,8 @@ export async function decideLeave(id: string, decision:
     proposed_end: decision.status === "proposed" ? decision.end : null,
     cancelled_at: null, cancelled_by: null,
   };
-  check(await db().from("leave_requests").update(row).eq("id", id));
+  const done = check(await db().from("leave_requests").update(row).eq("id", id).eq("updated_at", seen).select("id")) as { id: string }[];
+  if (!done.length) throw new Error(i18n.t("fe.err.changed"));
 }
 
 /** Cancela pelo escritório: sai do mapa, mas fica no histórico. */
@@ -183,6 +190,9 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 export const ferieFormData = (token: string) => rpc<FormData>("ferie_form_data", { token });
 export const ferieFormSubmit = (token: string, r: { start_date: string; end_date: string; part: DayPart; hours: number | null; note: string }) =>
   rpc<{ id: string }>("ferie_form_submit", { token, request: r });
+/** Muda o próprio pedido; se algo mudou, volta para "pending". */
+export const ferieFormUpdate = (token: string, id: string, r: Parameters<typeof ferieFormSubmit>[1]) =>
+  rpc<{ id: string; status: LeaveStatus }>("ferie_form_update", { token, request_id: id, request: r });
 export const ferieFormCancel = (token: string, id: string) => rpc("ferie_form_cancel", { token, request_id: id });
 export const ferieFormAnswer = (token: string, id: string, accept: boolean) =>
   rpc("ferie_form_answer", { token, request_id: id, accept });
